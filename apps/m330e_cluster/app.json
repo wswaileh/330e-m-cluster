@@ -34,7 +34,10 @@
     "shift_cue.js",
     "smart_temps.js",
     "hud_holiday.js",
-    "garland.js"
+    "garland.js",
+    "range_model.js",
+    "phev_range.js",
+    "hv_power.js"
   ],
   "signals": {
     "de.bmw.infotainment.vehicle.CDS": {
@@ -96,6 +99,10 @@
     "de.bmw.infrastructure.VehicleCondition": {
       "VehicleCondition": "s",
       "_optional": "the car switching off: no new layer while it does (cluster-render's switch-off guard)"
+    },
+    "de.bmw.infotainment.drivingexcitement.Efficiencytainment2": {
+      "statusBatteryTemperature": "rs",
+      "_optional": "the hybrid battery's temperature"
     }
   },
   "screens": [
@@ -487,7 +494,7 @@
       "label": "Fuel tank size",
       "type": "number",
       "unit": "L",
-      "default": 65,
+      "default": 40,
       "steps": [
         30,
         31,
@@ -570,6 +577,26 @@
         108,
         109,
         110
+      ]
+    },
+    {
+      "key": "rangeMeaning",
+      "label": "What the car's range figure is",
+      "type": "choice",
+      "default": "unknown",
+      "options": [
+        [
+          "unknown",
+          "Not checked yet (shown as RANGE)"
+        ],
+        [
+          "fuel",
+          "Petrol only"
+        ],
+        [
+          "total",
+          "Petrol and electric together"
+        ]
       ]
     },
     {
@@ -1188,10 +1215,14 @@
         }
       ]
     },
-    "tankLitres": 65,
+    "tankLitres": 40,
     "engine": {
       "torqueNm": 500,
       "powerKw": 285
+    },
+    "mview": {
+      "metricMax": 240,
+      "rpmMax": 7000
     }
   }
 }
