@@ -1451,6 +1451,17 @@ const vec3 BLUE = vec3(0.25, 0.55, 1.0);
 
 float cov(float d) { return clamp(0.5 - d, 0.0, 1.0); }
 vec3 put(vec3 c, vec3 col, float a) { return mix(c, col, clamp(a, 0.0, 1.0)); }
+const vec3 EV = vec3(0.43, 0.71, 1.0);
+const vec3 AMBER = vec3(1.0, 0.73, 0.33);
+// a small dial's body: a dark track inside its rim, filled from its low end (f 0) up to the value v (below 0: no
+// value, no fill) with a white edge; d: px inwards from the rim, l: the arc's length in px
+vec3 body(vec3 c, float f, float v, float d, float l, vec3 col) {
+    float a = cov(abs(d - 9.0) - 6.0) * step(0.0, f) * step(f, 1.0);
+    c = put(c, vec3(0.15, 0.16, 0.18), a);
+    if (v < 0.0) return c;
+    c = put(c, col, a * cov((f - v) * l));
+    return put(c, WHITE, a * cov(abs(f - v) * l - 1.5));
+}
 
 void main() {
     vec2 p = v_uv * u_size;
@@ -1516,6 +1527,8 @@ void main() {
             float near = exp(-(sv - s) / 55.0) * (1.0 - smoothstep(40.0, 95.0, sd));
             c = put(c, RED, spot * near * 0.9);
         }
+        // and filled along the line, red, strongest at the needle
+        if (s >= s0 && s <= sv) c = put(c, RED * (0.3 + 0.7 * exp(-(sv - s) / 420.0)), cov(abs(sd - 16.0) - 12.0) * 0.9);
         // BMW's red glow by the needle, at any value (also at 0, parked): red dots fading along and inwards
         if (u_panelB.z > 0.0 && sd > 0.0 && sd < 120.0 && s > s0 - 90.0) {
             vec2 cell = mod(p, 6.0) - 3.0;
@@ -1564,8 +1577,8 @@ void main() {
         if (right && df > 0.85) rim = RED;
         c = put(c, rim, cov(abs(r - u_dial.z) - 1.5) * inArc);
         float dv = right ? u_oil : u_fuel;
-        float mk = cov(abs(df - dv) * arcLen - 3.0) * cov(abs(r - u_dial.z + 12.0) - 12.0);
-        c = put(c, RED, mk);
+        // petrol amber, red on reserve; oil blue while cold, red when hot
+        c = body(c, df, dv, u_dial.z - r, arcLen, right ? (dv < 0.15 ? BLUE : dv > 0.85 ? RED : WHITE * 0.75) : (dv < 0.12 ? RED : AMBER));
         for (int j = 0; j < 3; j++) {
             float tf = float(j) * 0.5;
             c = put(c, WHITE, cov(abs(df - tf) * arcLen - 1.2) * cov(abs(r - u_dial.z + 8.0) - 8.0) * 0.9);
@@ -1584,7 +1597,8 @@ void main() {
             if (right && tf < 0.15) rim = BLUE;
             if (right && tf > 0.85) rim = RED;
             c = put(c, rim, cov(abs(tr - u_dial.z) - 1.5) * smoothstep(-0.02, 0.0, tf) * (1.0 - smoothstep(1.0, 1.02, tf)));
-            c = put(c, right ? RED : vec3(0.43, 0.71, 1.0), cov(abs(tf - (right ? u_water : u_batt)) * tl - 3.0) * cov(abs(tr - u_dial.z + 12.0) - 12.0));
+            float tv = right ? u_water : u_batt;
+            c = body(c, tf, tv, u_dial.z - tr, tl, right ? (tv < 0.15 ? BLUE : tv > 0.85 ? RED : WHITE * 0.75) : (tv < 0.12 ? RED : EV));
             for (int j = 0; j < 3; j++) c = put(c, WHITE, cov(abs(tf - float(j) * 0.5) * tl - 1.2) * cov(abs(tr - u_dial.z + 8.0) - 8.0) * 0.9);
         }
     }
