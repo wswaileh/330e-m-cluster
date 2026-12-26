@@ -56,6 +56,10 @@ const ALL = ['hvSoc', 'evRange', 'fuelRange', 'totalRange', 'hvKw', 'hvTemp'];
     speed(120); rpm(3500);
     assert.deepStrictEqual(hud._mviewVals().slice(0, 2), [0.5, 0.5]);
 
+    // a plug-in hybrid's own modes by name, not as Comfort
+    const drive = (v) => hu.feed('de.bmw.infotainment.drivingexcitement.FES', 'statusFESVehicleDynamicSwitchHMI', { actualValueModeDrivingExperience: v });
+    [[17, 'HYBRID'], [18, 'HYBRID'], [20, 'ELECTRIC'], [22, 'BATTERY'], [15, 'SPORT'], [4, 'COMFORT']].forEach((m) => { drive(m[0]); assert.strictEqual(t('mode'), m[1], 'mode ' + m[0]); });
+
     // the battery unit goes quiet
     Object.keys(units).forEach((k) => delete units[k]);
     skip += 3100; assert.strictEqual(t('hvKw'), '--');

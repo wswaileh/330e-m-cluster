@@ -603,7 +603,7 @@
       "h": 29,
       "text": "{{u:speedLc}}",
       "font": "s_unit",
-      "color": "dim",
+      "color": "grey",
       "align": "left"
     },
     {
@@ -616,7 +616,7 @@
       "h": 29,
       "text": "{{mode}}",
       "font": "s_label",
-      "color": "dim",
+      "color": "grey",
       "align": "right"
     },
     {
@@ -656,7 +656,7 @@
       "h": 29,
       "text": "kW",
       "font": "s_unit",
-      "color": "dim",
+      "color": "grey",
       "align": "left"
     },
     {
@@ -669,7 +669,7 @@
       "h": 29,
       "text": "BATTERY",
       "font": "s_label",
-      "color": "dim",
+      "color": "grey",
       "align": "left"
     },
     {
@@ -695,7 +695,7 @@
       "h": 27,
       "text": "%",
       "font": "head",
-      "color": "dim",
+      "color": "grey",
       "align": "left"
     },
     {
@@ -721,7 +721,7 @@
       "h": 29,
       "text": "{{u:distLc}}",
       "font": "s_unit",
-      "color": "dim",
+      "color": "grey",
       "align": "left"
     },
     {
@@ -734,7 +734,7 @@
       "h": 29,
       "text": "{{rangeLabel}}",
       "font": "s_label",
-      "color": "dim",
+      "color": "grey",
       "align": "left"
     },
     {
@@ -760,7 +760,7 @@
       "h": 27,
       "text": "%",
       "font": "head",
-      "color": "dim",
+      "color": "grey",
       "align": "left"
     },
     {
@@ -786,7 +786,7 @@
       "h": 29,
       "text": "{{u:distLc}}",
       "font": "s_unit",
-      "color": "dim",
+      "color": "grey",
       "align": "left"
     },
     {
@@ -799,7 +799,7 @@
       "h": 29,
       "text": "{{u:speedLc}}",
       "font": "s_unit",
-      "color": "dim",
+      "color": "grey",
       "align": "center"
     },
     {
@@ -812,7 +812,7 @@
       "h": 29,
       "text": "1/min x 1000",
       "font": "s_unit",
-      "color": "dim",
+      "color": "grey",
       "align": "center"
     },
     {
@@ -925,7 +925,7 @@
       "h": 29,
       "text": "{{u:temp}}",
       "font": "s_unit",
-      "color": "dim",
+      "color": "grey",
       "align": "left"
     },
     {
@@ -976,7 +976,7 @@
       "h": 29,
       "text": "{{ampmLc}}",
       "font": "s_unit",
-      "color": "dim",
+      "color": "grey",
       "align": "left",
       "stripRow": "l"
     },
@@ -990,7 +990,7 @@
       "h": 29,
       "text": "WATER",
       "font": "s_label",
-      "color": "dim",
+      "color": "grey",
       "align": "left",
       "stripRow": "l"
     },
@@ -1018,7 +1018,7 @@
       "h": 29,
       "text": "{{u:temp}}",
       "font": "s_unit",
-      "color": "dim",
+      "color": "grey",
       "align": "left",
       "stripRow": "l"
     },
@@ -1026,7 +1026,7 @@
       "id": "total",
       "type": "text",
       "z": 3,
-      "x": 850,
+      "x": 800,
       "y": 678,
       "w": 90,
       "h": 26,
@@ -1040,13 +1040,13 @@
       "id": "total_u",
       "type": "text",
       "z": 3,
-      "x": 946,
+      "x": 896,
       "y": 676,
       "w": 90,
       "h": 29,
       "text": "{{u:distLc}} total",
       "font": "s_unit",
-      "color": "dim",
+      "color": "grey",
       "align": "left",
       "stripRow": "l"
     },
@@ -1054,13 +1054,13 @@
       "id": "hvtemp_name",
       "type": "text",
       "z": 3,
-      "x": 1060,
+      "x": 1090,
       "y": 676,
       "w": 124,
       "h": 29,
       "text": "HV BATT",
       "font": "s_label",
-      "color": "dim",
+      "color": "grey",
       "align": "left",
       "stripRow": "l"
     },
@@ -1068,7 +1068,7 @@
       "id": "hvtemp",
       "type": "text",
       "z": 3,
-      "x": 1192,
+      "x": 1222,
       "y": 678,
       "w": 90,
       "h": 26,
@@ -1082,13 +1082,13 @@
       "id": "hvtemp_u",
       "type": "text",
       "z": 3,
-      "x": 1288,
+      "x": 1318,
       "y": 676,
       "w": 27,
       "h": 29,
       "text": "{{u:temp}}",
       "font": "s_unit",
-      "color": "dim",
+      "color": "grey",
       "align": "left",
       "stripRow": "l"
     },
@@ -1116,7 +1116,7 @@
       "h": 29,
       "text": "{{u:temp}}",
       "font": "s_unit",
-      "color": "dim",
+      "color": "grey",
       "align": "left",
       "stripRow": "r"
     }

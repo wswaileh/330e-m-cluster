@@ -124,6 +124,17 @@ setInterval(() => {
     hu.feed('de.bmw.infotainment.vehicle.TPMS', 'statusTyreTemperature', { actualValueTemperatureTyreFLH: tt, actualValueTemperatureTyreFRH: tt, actualValueTemperatureTyreRLH: tt + 3, actualValueTemperatureTyreRRH: tt + 3 });
 }, 50);
 
+// a plug-in hybrid's battery (330e): a manual POST with hvSoc (%), hvKw, evRange (km) stands in for the battery unit's
+// answers and the learned range, hvTemp (C) for its signal. Without them the readouts stay "--"
+setInterval(() => {
+    if (!hud || mode !== 'manual') return;
+    const n = (k) => (typeof manual[k] === 'number' ? manual[k] : null);
+    hud.hvSoc = n('hvSoc'); hud.hvSocAt = Date.now();
+    hud.hvPower = { kw: () => n('hvKw'), poll: () => Promise.resolve() };
+    hud.phev.evKm = () => n('evRange');
+    hu.feed('de.bmw.infotainment.drivingexcitement.Efficiencytainment2', 'statusBatteryTemperature', { actualValueTemperatureHighVoltageStorage: n('hvTemp') === null ? 255 : n('hvTemp') + 50 });
+}, 250);
+
 // what the app actually sees, so the page shows demo values too
 setInterval(() => {
     if (!hud) return;

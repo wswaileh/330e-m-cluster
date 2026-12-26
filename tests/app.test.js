@@ -21,6 +21,8 @@ assert.strictEqual(set('mapInTheme').default, true);
 assert.strictEqual(set('holiday').default, 'off');
 assert.strictEqual(set('tankLitres').default, 40);
 assert.strictEqual(set('rangeMeaning').default, 'unknown');
+assert.strictEqual(set('timeZone').default, 10013);
+assert.strictEqual(set('clock').default, '24h');
 app.shared.forEach((f) => assert(fs.existsSync(path.join(root, 'shared', f)), f));
 assert.deepStrictEqual(fs.readdirSync(path.join(root, 'apps')), ['m330e_cluster']);
 

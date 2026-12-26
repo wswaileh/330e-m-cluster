@@ -854,6 +854,7 @@ class HudApp {
                     if (m !== 'comfort') this.fesWorks = true;      // not an M car whose FES is stuck on Comfort
                     if (this.mDrive && !this.fesWorks) return;     // an M car: M Drive has the mode
                     if (/^PHEV_/.test(String(DRIVE_MODE_NAMES[Number(raw)] || raw).trim().toUpperCase())) this.phevSeen = true;
+                    this.batteryControl = /BATTERYCONTROL/.test(String(DRIVE_MODE_NAMES[Number(raw)] || raw).toUpperCase());
                     this._driveMode(m, variant, raw, phevSlotOf(raw));
                 },
             },
@@ -1943,6 +1944,7 @@ class HudApp {
             case 'mode': {
                 if (!this.driveMode) return '';
                 if (this.driveVariant === 'adaptive') return 'ADAPTIVE';
+                if (this.drivePhev) return this.batteryControl && this.drivePhev === 'hybrid' ? 'BATTERY' : this.drivePhev.toUpperCase();   // its own name, not Comfort
                 const base = this.driveMode === 'sport' ? 'SPORT' : this.driveMode === 'eco' ? 'ECO PRO' : 'COMFORT';
                 return base + (this.driveVariant === 'plus' ? ' PLUS' : this.driveVariant === 'individual' ? ' INDIVIDUAL' : '');
             }
