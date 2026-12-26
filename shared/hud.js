@@ -1821,13 +1821,15 @@ class HudApp {
         return { speed: us ? MVIEW_SPEED.us : m.metricMax || MVIEW_SPEED.metric, rpm: m.rpmMax || MVIEW_RPM };
     }
 
-    /** What the M view's needles and small dials show: [speed, revs, fuel, oil], each 0..1. */
+    /** What the M view's needles and small dials show: [speed, revs, fuel, oil, hybrid battery, water], each 0..1; a dial
+     *  without a value is -1 and gets no mark, so nothing missing reads as empty or cold. */
     _mviewVals() {
         const us = this.setting('units') === 'us', max = this._mviewMax();
         const sp = this._raw('speed'), rpm = this._raw('rpm'), fuel = this._raw('fuel'), oil = this._raw('oil');
         const q = (v) => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000;
+        const dial = (v, lo, hi) => (isNum(v) ? q((v - lo) / (hi - lo)) : -1);
         return [q(isNum(sp) ? (us ? sp * 0.621371 : sp) / max.speed : 0), q(isNum(rpm) ? rpm / max.rpm : 0),
-            q(isNum(fuel) ? fuel : 0), q(isNum(oil) ? (oil - 50) / 100 : 0)];
+            dial(fuel, 0, 1), dial(oil, 50, 150), dial(this._raw('hvSoc'), 0, 100), dial(this._raw('coolant'), 50, 130)];
     }
 
     /** {{token}} -> display text. */
@@ -1881,7 +1883,7 @@ class HudApp {
             case 'avgSpeed': { const v = this._avgSpeed(); return fix(isNum(v) ? (us ? v * 0.621371 : v) : v, 0); }
             case 'range': { const v = this._raw('range'); return fix(isNum(v) ? (us ? v * 0.621371 : v) : v, 0); }
             case 'evRange': case 'fuelRange': case 'totalRange': { const v = this._raw(tok); return fix(isNum(v) ? (us ? v * 0.621371 : v) : v, 0); }
-            case 'rangeLabel': return this._ranges().label;
+            case 'rangeNote': return this._ranges().label === 'FUEL' ? '' : 'RANGE';     // by the pump: the km aren't known to be petrol only
             case 'hvKw': { const v = this._raw('hvKw'); return isNum(v) ? String(Math.round(v) || 0) : '--'; }
             case 'hvTemp': { const v = this._raw('hvTemp'); return isNum(v) ? String(Math.round(usT ? v * 9 / 5 + 32 : v)) : '--'; }
             case 'ambient': {
@@ -2338,7 +2340,9 @@ class HudApp {
             const [redFrom, orange] = this._redMarks(top.rpm);
             c.uniform(ref, 'u_redFrom', [redFrom]);
             c.uniform(ref, 'u_orange', [orange]);
-            c.uniform(ref, 'u_dial', [w.dial[0] - w.x, w.dial[1] - w.y, w.dial[2], 0]);
+            // "dialTop" [centre y, sweep degrees]: a second dial above each (hybrid battery left, water right)
+            c.uniform(ref, 'u_dial', [w.dial[0] - w.x, w.dial[1] - w.y, w.dial[2], w.dialTop ? w.dialTop[0] - w.y : 0]);
+            c.uniform(ref, 'u_sweep', [w.dialTop ? w.dialTop[1] : 1]);
             c.uniform(ref, 'u_dialAng', w.dialAng);
             c.uniform(ref, 'u_line', [w.line[0] - w.x, w.line[1] - w.x, w.line[2] - w.y, w.line[3] - w.x]);
             c.uniform(ref, 'u_hole', this._hole(w));
@@ -2958,6 +2962,8 @@ class HudApp {
             x.c.uniform(x.ref, 'u_rpm', [vals[1]]);
             x.c.uniform(x.ref, 'u_fuel', [vals[2]]);
             x.c.uniform(x.ref, 'u_oil', [vals[3]]);
+            x.c.uniform(x.ref, 'u_batt', [vals[4]]);
+            x.c.uniform(x.ref, 'u_water', [vals[5]]);
         } else if (w.type === 'mdash') {
             const vals = x.gauges.map(([u, G]) => {
                 const v = G.signal ? this._raw(G.signal) : null;

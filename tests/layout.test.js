@@ -31,22 +31,29 @@ assert.deepStrictEqual(texts.filter((w) => /^rpm\d$/.test(w.id)).map((w) => w.te
 
 // the longest text each widget can show fits it, in glyphs its font has
 const LONG = { speed: '240', gear: 'D8', mode: 'INDIVIDUAL', hvSoc: '100', evRange: '188', fuelRange: '888', totalRange: '888', fuelPct: '100', hvKw: '-88',
-    hvTemp: '-20', coolant: '120', ambient: '+40', rangeLabel: 'RANGE', time: '12:08', ampmLc: 'pm', 'u:speedLc': 'km/h', 'u:distLc': 'km', 'u:temp': '°C' };
+    hvTemp: '-20', coolant: '120', ambient: '+40', rangeNote: 'RANGE', time: '12:08', ampmLc: 'pm', 'u:speedLc': 'km/h', 'u:distLc': 'km', 'u:temp': '°C' };
 texts.forEach((w) => {
     const s = w.text.replace(/\{\{([^}]+)\}\}/g, (_, t) => (t.indexOf('temp:') === 0 ? '300' : LONG[t] || assert.fail('no sample for ' + t))), g = font(w.font).glyphs;
     const all = [s, w.text.replace(/\{\{[^}]+\}\}/g, '--')];
     all.forEach((x) => {
         let px = 0;
-        x.split('').forEach((ch) => { if (ch === ' ' && !g[' ']) { px += 10; return; } assert(g[ch] || w.id === 'mode' || /^\{\{(u:|time|ampm|rangeL|temp)/.test(w.text), w.id + ' has no "' + ch + '"'); px += g[ch] ? g[ch].advance : 0; });
+        x.split('').forEach((ch) => { if (ch === ' ' && !g[' ']) { px += 10; return; } assert(g[ch] || w.id === 'mode' || /^\{\{(u:|time|ampm|rangeN|temp)/.test(w.text), w.id + ' has no "' + ch + '"'); px += g[ch] ? g[ch].advance : 0; });
         px += (w.spacing || 0) * x.length;
         assert(px <= w.w, w.id + ' "' + x + '" is ' + px + ' px in ' + w.w);
     });
 });
 const used = JSON.stringify(texts);
-['hvSoc', 'evRange', 'fuelPct', 'fuelRange', 'totalRange', 'rangeLabel', 'hvKw', 'hvTemp', 'coolant', 'ambient', 'mode'].forEach((t) => assert(used.indexOf('{{' + t + '}}') >= 0, t));
+['hvSoc', 'evRange', 'fuelPct', 'fuelRange', 'totalRange', 'rangeNote', 'hvKw', 'hvTemp', 'ambient', 'mode'].forEach((t) => assert(used.indexOf('{{' + t + '}}') >= 0, t));
 assert.strictEqual(layout.mapLive, true);
 const T = (themes.THEMES || themes)[layout.theme];
 texts.forEach((w) => assert(Array.isArray(T[w.color || 'fg']), w.id + ' colour ' + w.color));
 assert.strictEqual(by('ev_km').color, 'ev'); assert.strictEqual(by('fuel_km').color, 'petrol');
+const { ICONS } = require('../shared/icons');
+W.filter((w) => w.type === 'icon').forEach((w) => assert(ICONS[w.icon], w.id + ' icon ' + w.icon));
+assert.deepStrictEqual(['ev_icon', 'fuel_icon'].map((i) => by(i).icon), ['battery', 'fuel']);
+W.filter((w) => w.type === 'icon').forEach((a) => texts.forEach((b) => assert(!hit(a, [b.x, b.y, b.x + b.w, b.y + b.h]), a.id + ' over ' + b.id)));
+assert(!texts.some((w) => /BATT|WATER|FUEL/.test(w.text)), 'logos, not words');
+assert.deepStrictEqual(texts.filter((w) => w.y > 660 && /\{\{(?!u:|ampm)/.test(w.text)).map((w) => w.text), ['{{time}}', '{{totalRange}}', '{{ambient}}']);
+assert.strictEqual(by('mview').dialTop.length, 2);
 console.log('layout: ok');
 process.exit(0);

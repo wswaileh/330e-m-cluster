@@ -15,7 +15,7 @@ const ALL = ['hvSoc', 'evRange', 'fuelRange', 'totalRange', 'hvKw', 'hvTemp'];
 (async () => {
     hud.setting = ((f) => (k) => f.call(hud, k))(hud.setting);
     ALL.forEach((k) => assert.strictEqual(t(k), '--', k + ' before data'));
-    assert.strictEqual(t('rangeLabel'), 'FUEL');
+    assert.strictEqual(t('rangeNote'), '');
 
     hud.start();
     hud._setNeeds([{ text: '{{hvSoc}} {{evRange}} {{hvKw}}' }]);
@@ -36,7 +36,7 @@ const ALL = ['hvSoc', 'evRange', 'fuelRange', 'totalRange', 'hvKw', 'hvTemp'];
     hu.ctx.settings.values.rangeMeaning = 'total';
     assert.strictEqual(t('fuelRange'), '259'); assert.strictEqual(t('totalRange'), '290');
     hu.ctx.settings.values.rangeMeaning = 'unknown';
-    assert.strictEqual(t('rangeLabel'), 'RANGE'); assert.strictEqual(t('fuelRange'), '290'); assert.strictEqual(t('totalRange'), '--');
+    assert.strictEqual(t('rangeNote'), 'RANGE'); assert.strictEqual(t('fuelRange'), '290'); assert.strictEqual(t('totalRange'), '--');
 
     units['7:DD69'] = [0x62, 0xDD, 0x69, 0x00, 0x00, 0x0F, 0xA0];              // +40 A
     await until(() => t('hvKw') === '-14', 'charging');
@@ -56,6 +56,14 @@ const ALL = ['hvSoc', 'evRange', 'fuelRange', 'totalRange', 'hvKw', 'hvTemp'];
     speed(120); rpm(3500);
     assert.deepStrictEqual(hud._mviewVals().slice(0, 2), [0.5, 0.5]);
 
+    // the four small dials: petrol, oil 50..150 C, battery, water 50..130 C; -1 (no mark) without a value
+    const temps = (oil, water) => hu.feed('de.bmw.infotainment.vehicle.CDS', 'statusEngineTemperature', { temperatureEngineDrive: water + 48, temperatureEngineOilDrive: oil + 48 });
+    assert.deepStrictEqual(hud._mviewVals().slice(3), [-1, 0.64, -1], 'no oil or water yet');
+    temps(100, 90);
+    assert.deepStrictEqual(hud._mviewVals().slice(3), [0.5, 0.64, 0.5]);
+    hu.ctx.settings.values.rangeMeaning = 'unknown'; assert.strictEqual(t('rangeNote'), 'RANGE');
+    hu.ctx.settings.values.rangeMeaning = 'fuel'; assert.strictEqual(t('rangeNote'), '');
+
     // a plug-in hybrid's own modes by name, not as Comfort
     const drive = (v) => hu.feed('de.bmw.infotainment.drivingexcitement.FES', 'statusFESVehicleDynamicSwitchHMI', { actualValueModeDrivingExperience: v });
     [[17, 'HYBRID'], [18, 'HYBRID'], [20, 'ELECTRIC'], [22, 'BATTERY'], [15, 'SPORT'], [4, 'COMFORT']].forEach((m) => { drive(m[0]); assert.strictEqual(t('mode'), m[1], 'mode ' + m[0]); });
@@ -64,6 +72,7 @@ const ALL = ['hvSoc', 'evRange', 'fuelRange', 'totalRange', 'hvKw', 'hvTemp'];
     Object.keys(units).forEach((k) => delete units[k]);
     skip += 3100; assert.strictEqual(t('hvKw'), '--');
     skip += 17000; assert.strictEqual(t('hvSoc'), '--'); assert.strictEqual(t('evRange'), '--');
+    assert.strictEqual(hud._mviewVals()[4], -1, 'no battery mark');
     assert.strictEqual(t('hvTemp'), '27');
     skip += 30 * 60000; assert.strictEqual(t('hvTemp'), '--');
 

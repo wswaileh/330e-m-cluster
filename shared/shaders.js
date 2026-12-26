@@ -1428,10 +1428,13 @@ uniform float u_speed;     // 0..1
 uniform float u_rpm;       // 0..1
 uniform float u_redFrom;   // 0..1 of the rev scale
 uniform float u_orange;    // 0..1, orange marks from here to the redline
-uniform vec4 u_dial;       // fuel dial: centre x, y, radius (the oil dial is its mirror)
+uniform vec4 u_dial;       // fuel dial: centre x, y, radius (the oil dial is its mirror); w: centre y of the dial above it (0 = none)
+uniform float u_sweep;     // the upper dial's sweep, degrees up from its left end
 uniform vec2 u_dialAng;    // its angle (degrees, 0 = right, 90 = down) at full and at empty
 uniform float u_fuel;      // 0..1
-uniform float u_oil;       // 0..1 (50..150 C)
+uniform float u_oil;       // 0..1 (50..150 C); a dial's value below 0: no mark
+uniform float u_batt;      // the upper left dial, hybrid battery 0..1
+uniform float u_water;     // the upper right dial, water 0..1 (50..130 C)
 uniform vec4 u_line;       // the line under the speed: from x, to x, y; the bottom line runs on to x
 uniform vec4 u_hole;       // the map window x, y, w, h (w 0 = none)
 uniform float u_holeR;
@@ -1566,6 +1569,23 @@ void main() {
         for (int j = 0; j < 3; j++) {
             float tf = float(j) * 0.5;
             c = put(c, WHITE, cov(abs(df - tf) * arcLen - 1.2) * cov(abs(r - u_dial.z + 8.0) - 8.0) * 0.9);
+        }
+    }
+
+    // the dial above it: hybrid battery (left) or water temperature (right), filling upwards
+    if (u_dial.w > 0.0) {
+        vec2 tp = q - u_dial.xw;
+        float tr = length(tp);
+        float tf = degrees(atan(-tp.y, -tp.x)) / u_sweep;
+        float tl = radians(u_sweep) * u_dial.z;
+        if (tf > -0.03 && tf < 1.03 && abs(tr - u_dial.z) < 40.0) {
+            vec3 rim = WHITE;
+            if (!right && tf < 0.12) rim = RED;
+            if (right && tf < 0.15) rim = BLUE;
+            if (right && tf > 0.85) rim = RED;
+            c = put(c, rim, cov(abs(tr - u_dial.z) - 1.5) * smoothstep(-0.02, 0.0, tf) * (1.0 - smoothstep(1.0, 1.02, tf)));
+            c = put(c, right ? RED : vec3(0.43, 0.71, 1.0), cov(abs(tf - (right ? u_water : u_batt)) * tl - 3.0) * cov(abs(tr - u_dial.z + 12.0) - 12.0));
+            for (int j = 0; j < 3; j++) c = put(c, WHITE, cov(abs(tf - float(j) * 0.5) * tl - 1.2) * cov(abs(tr - u_dial.z + 8.0) - 8.0) * 0.9);
         }
     }
 

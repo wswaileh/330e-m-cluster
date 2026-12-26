@@ -2,22 +2,22 @@
 
 An M-style instrument cluster for a 2020 BMW 330e (iDrive 7), made from bimmer-lab's Cluster Themes 0.19.11 (MIT).
 
-![Driving on petrol, simulator](../../docs/preview/petrol.jpg)
+![On the simulator](../../docs/preview/map-window.jpg)
 
 **Only run on the Mac simulator so far. Not yet tried in a car.** Before driving with it, do the parked check: BMW's warnings must show over it.
 
-- **Left:** speed (0-240 km/h), drive mode, hybrid battery charge and electric range.
+- **Left:** speed (0-240 km/h), then in blue the hybrid battery: temperature, power (minus = charging), charge and electric range.
 - **Middle:** the phone's map (Maps on cluster), black without one. The top is left clear for the driver camera.
-- **Right:** revs (0-7000), gear, battery power (minus = charging), petrol level and range.
-- **Far left / far right:** petrol and oil temperature dials.
-- **Bottom:** clock, water, total range, hybrid battery temperature, outside temperature.
+- **Right:** revs (0-7000), gear, drive mode, petrol level and range.
+- **Corner dials:** battery over petrol on the left, water over oil on the right. No mark means no value.
+- **Bottom:** clock, total range, outside temperature.
 
 `--` means the car isn't sending that value now. The app only reads from the car.
 
 ## Ranges
 
 - **Electric:** learned from your own electric driving; `--` until about 5 km of it. An estimate.
-- **Petrol and total:** the car sends one range figure. Set **What the car's range figure is** once you have compared it with BMW's own cluster. Until then it shows as RANGE and the total stays `--`.
+- **Petrol and total:** the car sends one range figure. Set **What the car's range figure is** once you have compared it with BMW's own cluster. Until then RANGE stands under it and the total stays `--`.
 
 ## Settings to check
 
