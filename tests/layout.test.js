@@ -23,21 +23,21 @@ W.filter((w) => w.type === 'fill').forEach((w) => assert(!hit(w, GEAR), w.id));
 
 const us = (w) => w.toggle === 'units=us', metric = (w) => w.toggle === '!units=us';
 texts.forEach((a, i) => texts.slice(i + 1).forEach((b) => {
-    if ((us(a) && metric(b)) || (us(b) && metric(a))) return;
+    if ((us(a) && metric(b)) || (us(b) && metric(a)) || (/^kw_(out|in)$/.test(a.id) && /^kw_(out|in)$/.test(b.id))) return;
     assert(!hit(a, [b.x, b.y, b.x + b.w, b.y + b.h]), a.id + ' over ' + b.id);
 }));
 assert.deepStrictEqual(texts.filter(metric).map((w) => w.text), ['0', '30', '60', '90', '120', '150', '180', '210', '240']);
 assert.deepStrictEqual(texts.filter((w) => /^rpm\d$/.test(w.id)).map((w) => w.text), ['0', '1', '2', '3', '4', '5', '6', '7']);
 
 // the longest text each widget can show fits it, in glyphs its font has
-const LONG = { speed: '240', gear: 'D8', mode: 'INDIVIDUAL', hvSoc: '100', evRange: '188', fuelRange: '888', totalRange: '888', fuelPct: '100', hvKw: '-88',
+const LONG = { speed: '240', gear: 'D8', mode: 'SPORT INDIVIDUAL', oil: '120', kwOut: 'z', kwIn: 'z', hvSoc: '100', evRange: '188', fuelRange: '888', totalRange: '888', fuelPct: '100', hvKw: '-88',
     hvTemp: '-20', coolant: '120', ambient: '+40', rangeNote: 'RANGE', time: '12:08', ampmLc: 'pm', 'u:speedLc': 'km/h', 'u:distLc': 'km', 'u:temp': '°C' };
 texts.forEach((w) => {
     const s = w.text.replace(/\{\{([^}]+)\}\}/g, (_, t) => (t.indexOf('temp:') === 0 ? '300' : LONG[t] || assert.fail('no sample for ' + t))), g = font(w.font).glyphs;
     const all = [s, w.text.replace(/\{\{[^}]+\}\}/g, '--')];
     all.forEach((x) => {
         let px = 0;
-        x.split('').forEach((ch) => { if (ch === ' ' && !g[' ']) { px += 10; return; } assert(g[ch] || w.id === 'mode' || /^\{\{(u:|time|ampm|rangeN|temp)/.test(w.text), w.id + ' has no "' + ch + '"'); px += g[ch] ? g[ch].advance : 0; });
+        x.split('').forEach((ch) => { if (ch === ' ' && !g[' ']) { px += 10; return; } assert(g[ch] || x !== s, w.id + ' has no "' + ch + '"'); px += g[ch] ? g[ch].advance : 0; });
         px += (w.spacing || 0) * x.length;
         assert(px <= w.w, w.id + ' "' + x + '" is ' + px + ' px in ' + w.w);
     });
@@ -47,11 +47,13 @@ const used = JSON.stringify(texts);
 assert.strictEqual(layout.mapLive, true);
 const T = (themes.THEMES || themes)[layout.theme];
 texts.forEach((w) => assert(Array.isArray(T[w.color || 'fg']), w.id + ' colour ' + w.color));
-assert.strictEqual(by('ev_km').color, 'ev'); assert.strictEqual(by('fuel_km').color, 'petrol');
-const { ICONS } = require('../shared/icons');
-W.filter((w) => w.type === 'icon').forEach((w) => assert(ICONS[w.icon], w.id + ' icon ' + w.icon));
-assert.deepStrictEqual(['ev_icon', 'fuel_icon'].map((i) => by(i).icon), ['battery', 'fuel']);
-W.filter((w) => w.type === 'icon').forEach((a) => texts.forEach((b) => assert(!hit(a, [b.x, b.y, b.x + b.w, b.y + b.h]), a.id + ' over ' + b.id)));
+assert.strictEqual(by('ev_icon').color, 'ev'); assert.strictEqual(by('fuel_icon').color, 'petrol'); assert.strictEqual(by('kw_in').color, 'charge');
+// one icon family, numbers in the M-like face, words in the plain one
+assert(!W.some((w) => w.type === 'icon'), 'no hand-drawn icons');
+assert.deepStrictEqual(['ev_icon', 'fuel_icon', 'hvtemp_icon', 'dial_b_icon', 'dial_f_icon', 'dial_w_icon', 'dial_o_icon'].map((i) => by(i).text), ['b', 'g', 't', 'b', 'g', 't', 'o']);
+texts.forEach((w) => assert(/^(icons|icons_l|n_big|n_scale|n_small|w_label|w_unit)$/.test(w.font), w.id + ' font ' + w.font));
+['speed', 'gear'].forEach((i) => assert.strictEqual(by(i).font, 'n_big'));
+assert.strictEqual(texts.filter((w) => w.text === '{{coolant}}°' || w.text === '{{oil}}°').length, 2, 'water and oil in figures');
 assert(!texts.some((w) => /BATT|WATER|FUEL/.test(w.text)), 'logos, not words');
 assert.deepStrictEqual(texts.filter((w) => w.y > 660 && /\{\{(?!u:|ampm)/.test(w.text)).map((w) => w.text), ['{{time}}', '{{totalRange}}', '{{ambient}}']);
 assert.strictEqual(by('mview').dialTop.length, 2);

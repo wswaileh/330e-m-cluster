@@ -2,14 +2,15 @@
 
 An M-style instrument cluster for a 2020 BMW 330e (iDrive 7), made from bimmer-lab's Cluster Themes 0.19.11 (MIT).
 
-![On the simulator](../../docs/images/330e-map-window.jpg)
+![On the simulator](../../docs/images/330e-petrol.jpg)
 
-**Only run on the Mac simulator so far. Not yet tried in a car.** Before driving with it, do the parked check: BMW's warnings must show over it.
+**Only run on the Mac simulator so far. Not yet tried in a car.** Before driving with it, do the [parked check](../../docs/CAR-CHECK.md): BMW's warnings must show over it.
 
-- **Left:** speed (0-240 km/h), then in blue the hybrid battery: temperature, power (minus = charging), charge and electric range.
-- **Middle:** the phone's map (Maps on cluster), black without one. The top is left clear for the driver camera.
-- **Right:** revs (0-7000), gear, drive mode, petrol level and range.
-- **Corner dials:** battery over petrol on the left, water over oil on the right. Each fills from its low end: battery blue, petrol amber (both red when low), water and oil blue when cold, white, red when hot. An empty track without a white edge means no value.
+- **Left:** speed (0-240 km/h). Under it the hybrid battery: electric range, power (minus, with a green bolt, is charging) and temperature.
+- **Light by the speed needle:** blue while the engine is off, red while it runs.
+- **Middle:** the phone's map (Maps on cluster), black without one. The driver camera's spot above it stays clear.
+- **Right:** revs (0-7000), gear, drive mode and petrol range.
+- **Corner dials with their figures:** battery over petrol on the left, water over oil on the right. Battery and petrol turn red when low; water and oil are blue when cold and red when hot.
 - **Bottom:** clock, total range, outside temperature.
 
 `--` means the car isn't sending that value now. The app only reads from the car.

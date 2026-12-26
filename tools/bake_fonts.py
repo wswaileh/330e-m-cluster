@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Bake the HUD's bitmap font atlases from the TTFs in tools/fonts-src/ (Barlow, Michroma, Orbitron, DSEG7, Outfit).
 
-    UV_CACHE_DIR=... uv run --no-project --with pillow python tools/bake_fonts.py [app_id ...]
+    UV_CACHE_DIR=... uv run --no-project --with pillow --with fonttools python tools/bake_fonts.py [app_id ...]
 
 Runs on the Mac only (needs Pillow). The car never rasterizes fonts: it blits
 these pre-drawn glyphs (shared/hud_text.js). Each app has its own set (FONTS below); output per
@@ -17,7 +17,7 @@ character. `ox` shifts a cell from the pen position (ink overhang), `advance`
 moves the pen. Digits get one shared advance (tabular), so a changing number
 doesn't shift sideways.
 """
-import base64, json, os
+import base64, json, math, os
 from PIL import Image, ImageDraw, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -27,88 +27,20 @@ APPS = os.path.join(HERE, '..', 'apps')
 UPPER = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
 DIGITS = '0123456789'
 LOWER = 'abcdefghijklmnopqrstuvwxyz'
-# HUD Widgets, fitted to the part of the 800x480 HUD the driver can see (485x278 from the Nov 5 2026 grid
-# photo; 560x280 since Nov 9, the sizes stayed): hero 140 -> 96, big 42 -> 34, mid 30 -> 24; label and small stay, BMW's own "mph" is that size.
-HUD_FONTS = [
-    # name, file, px size, characters
-    ('hero', 'BarlowSemiCondensed-SemiBold.ttf', 96, DIGITS + 'PRND-'),
-    ('big', 'BarlowSemiCondensed-Medium.ttf', 34, DIGITS + ':.-° PRNDSM'),
-    ('mid', 'BarlowSemiCondensed-Medium.ttf', 24, DIGITS + ':.-° ' + UPPER),
-    ('label', 'Barlow-Medium.ttf', 15, UPPER + DIGITS + '/.:-°%>· '),
-    ('small', 'Barlow-Medium.ttf', 13, UPPER + DIGITS + '/.:-°%>· '),
-    # Retro: seven-segment digits (DSEG7 Classic, SIL OFL; the unlit 8s behind are the same font in "track")
-    ('d7_hero', 'DSEG7Classic-Bold.ttf', 76, DIGITS + 'PRN-', 0, None, {'R': 'r', 'N': 'n'}),   # r and n: seven segments can't draw R or N
-    ('d7_mid', 'DSEG7Classic-Bold.ttf', 26, DIGITS + '-.:'),
-    # Vector: now playing (any printable ASCII: a song's text is folded to it, hud.js mediaText)
-    ('np_title', 'BarlowSemiCondensed-SemiBold.ttf', 22, ''.join(chr(i) for i in range(32, 127))),
-    ('np_small', 'Barlow-Medium.ttf', 16, ''.join(chr(i) for i in range(32, 127))),
-]
-# Cluster Themes, 1920x720 LCD. GT3: the race-dash look, Barlow Condensed.
-CLUSTER_FONTS = [
-    ('gear', 'BarlowCondensed-Bold.ttf', 330, DIGITS + 'PRND-'),
-    ('big', 'BarlowCondensed-Bold.ttf', 124, DIGITS + '.:-'),   # 124: "20.3 PSI" fits a 280 px box beside the hood; ':' for a clock in a readout slot
-    ('value', 'BarlowCondensed-Bold.ttf', 92, DIGITS + '.:- PRND°', 0, None, None, '°'),   # °: a readout slot showing a temperature (tucked: the cell keeps its height)
-    ('small', 'BarlowCondensed-Bold.ttf', 50, DIGITS + '.:-° '),
+# the grids' own fonts, then the cluster's: Goldman (wide, squared: the nearest open face to BMW's M numerals), a
+# little heavier than drawn, for every number and the gear; Archivo, a plain grotesque, for units and words
+M330E_FONTS = [
     ('unit', 'BarlowCondensed-SemiBold.ttf', 34, UPPER + DIGITS + '/°%>·.: -'),
     ('head', 'BarlowCondensed-SemiBold.ttf', 24, UPPER + DIGITS + '/°%>·.: -'),
-    ('scale', 'BarlowCondensed-SemiBold.ttf', 30, DIGITS),
-    ('badge', 'BarlowCondensed-SemiBold.ttf', 30, UPPER + LOWER + DIGITS + ' -'),   # the model badge (shared/badges.js)
-    # M: the wide squared numbers (Michroma, SIL OFL) and Barlow for the small print
-    ('m_num', 'Orbitron[wght].ttf', 36, DIGITS, 0, 'Black', {'0': 'O'}),
-    ('m_gear', 'Orbitron[wght].ttf', 125, 'PRNDSM-' + DIGITS, 3, 'Black', {'0': 'O'}),
-    ('m_speed', 'Orbitron[wght].ttf', 78, DIGITS + '-', 3, 'Black', {'0': 'O'}),
-    ('m_gl', 'Orbitron[wght].ttf', 25, DIGITS + '/.-', 0, 'Black', {'0': 'O'}),
-    ('m_val', 'Barlow-Medium.ttf', 54, DIGITS + ':+-.'),
-    ('m_mid', 'Orbitron[wght].ttf', 34, DIGITS + ':+-.', 0, 'Bold', {'0': 'O'}),
-    ('m_tyre', 'Orbitron[wght].ttf', 25, DIGITS + '.-:', 0, 'Bold', {'0': 'O'}),   # ':' for M's map-view clock (fit)
-    ('m_unit', 'Barlow-Medium.ttf', 30, LOWER + UPPER + '°/-.'),
-    ('m_label', 'Orbitron[wght].ttf', 20, UPPER + DIGITS + ' -/%°', 0, 'Bold'),   # digits, / % °: the M readout slots' names and units
-    ('m_tiny', 'Barlow-Medium.ttf', 26, LOWER + DIGITS + 'CF./ -°'),
-    ('m_badge', 'Barlow-Medium.ttf', 26, UPPER + LOWER + DIGITS + ' -'),
-    # Sport: BMW Live Cockpit style, the wide numbers in Michroma like BMW's own
-    ('s_scale', 'Michroma-Regular.ttf', 27, DIGITS, 1),
-    ('s_speed', 'Michroma-Regular.ttf', 74, DIGITS + '-', 3),
-    ('s_hero', 'Michroma-Regular.ttf', 132, DIGITS + '-', 3),   # the big speed in the middle while no map shows (Nov 13 2026)
-    ('s_gear', 'Michroma-Regular.ttf', 70, DIGITS + 'PRNDSM-', 3),
-    ('s_val', 'Michroma-Regular.ttf', 26, DIGITS + ':+-.', 1),
-    ('s_unit', 'Barlow-Medium.ttf', 24, LOWER + UPPER + DIGITS + '°/-. '),
-    ('s_label', 'BarlowSemiCondensed-SemiBold.ttf', 30, UPPER + DIGITS + ' .'),
-    ('s_gl', 'Michroma-Regular.ttf', 21, DIGITS + '/', 1),
-    # Vector: the music panel's song title and artist (any printable ASCII: a song's text is folded to it, hud.js
-    # mediaText), the ring gauges' numbers and labels, the track time
-    ('v_title', 'BarlowSemiCondensed-SemiBold.ttf', 38, ''.join(chr(i) for i in range(32, 127))),
-    ('v_artist', 'Barlow-Medium.ttf', 26, ''.join(chr(i) for i in range(32, 127))),
-    ('v_val', 'Michroma-Regular.ttf', 22, DIGITS + '.-+', 1),
-    ('v_label', 'BarlowSemiCondensed-SemiBold.ttf', 19, UPPER + LOWER + DIGITS + ' °%/.-'),
-    ('v_time', 'Michroma-Regular.ttf', 16, DIGITS + ':-', 1),
-    # Minimal: one huge speed, the gear, small print
-    ('n_speed', 'BarlowSemiCondensed-Medium.ttf', 260, DIGITS + '-'),
-    ('n_gear', 'BarlowSemiCondensed-SemiBold.ttf', 110, DIGITS + 'PRNDSM-'),
-    ('n_unit', 'Barlow-Medium.ttf', 34, LOWER + UPPER + '/'),
-    # Cruise and Minimal labels (r_label: the Roadster theme's, kept when Roadster was removed in 0.17.8)
-    ('r_label', 'BarlowSemiCondensed-SemiBold.ttf', 24, UPPER + LOWER + DIGITS + '/°%.: -'),
-    # Drag: the 0-60 clock
-    ('timer', 'BarlowCondensed-Bold.ttf', 220, DIGITS + '.-'),
-    # Rally: the huge gear and the readouts in the arc
-    ('y_gear', 'BarlowCondensed-Bold.ttf', 300, DIGITS + 'PRNDSM-'),
-    ('y_val', 'BarlowCondensed-Bold.ttf', 76, DIGITS + '.:-+°', 0, None, None, '°'),
-    # Retro 80s: seven-segment digits (DSEG7 Classic, SIL OFL; the unlit 8s behind are the same font in "track")
-    ('d7_big', 'DSEG7Classic-Bold.ttf', 170, DIGITS + '-'),
-    ('d7_val', 'DSEG7Classic-Bold.ttf', 60, DIGITS + '-.:'),
-    ('d7_sm', 'DSEG7Classic-Bold.ttf', 42, DIGITS + '-.:'),
-    ('d7_gear', 'DSEG7Classic-Bold.ttf', 190, DIGITS + 'PRN-', 0, None, {'R': 'r', 'N': 'n'}),   # r and n: seven segments can't draw R or N
-    # Cruise: calm, light numbers
-    ('c_speed', 'BarlowSemiCondensed-Medium.ttf', 150, DIGITS + '-'),
-    ('c_val', 'BarlowSemiCondensed-Medium.ttf', 62, DIGITS + '.:-+°'),
-    # Ribbon: Outfit (SIL OFL), thin and calm: the huge speed, the side readouts, small spaced labels
-    ('b_speed', 'Outfit[wght].ttf', 250, DIGITS + '-', 0, 'ExtraLight'),
-    ('b_val', 'Outfit[wght].ttf', 44, DIGITS + '.:-+°% ' + LOWER + UPPER, 0, 'Light'),
-    ('b_label', 'Outfit[wght].ttf', 20, UPPER + DIGITS + "' .-", 0, 'SemiBold'),
-    ('b_unit', 'Outfit[wght].ttf', 26, UPPER + LOWER + '/', 0, 'Medium'),
-    ('b_gear', 'Outfit[wght].ttf', 32, DIGITS + 'PRNDSM-', 0, 'SemiBold'),
-    ('b_scale', 'Outfit[wght].ttf', 20, DIGITS, 0, 'Medium'),
+    ('n_big', 'Goldman-Regular.ttf', 104, DIGITS + 'PRNDSM-', 1),
+    ('n_scale', 'Goldman-Regular.ttf', 32, DIGITS + 'e+-:', 0.35),
+    ('n_small', 'Goldman-Regular.ttf', 21, DIGITS + '-%°', 0.25),
+    ('w_label', 'Archivo[wdth,wght].ttf', 25, UPPER + ' ', 0, 'Medium'),
+    ('w_unit', 'Archivo[wdth,wght].ttf', 22, LOWER + UPPER + DIGITS + '/°. ', 0, 'Regular'),
 ]
-FONTS = {'idrive_hud_widgets': HUD_FONTS, 'cluster_themes': CLUSTER_FONTS}
+# Tabler icons (outline), as a font of their own: a text widget with one of these letters draws one in its colour
+ICONS = {'b': 'battery-3', 'g': 'gas-station', 't': 'temperature', 'o': 'droplet', 'z': 'bolt'}
+FONTS = {'m330e_cluster': M330E_FONTS}
 PAD = 2
 ATLAS_W = 1024
 
@@ -124,7 +56,8 @@ def bake(out, name, file, size, chars, stroke=0, weight=None, subs=None, tuck=''
     subs = subs or {}
     glyph = lambda c: subs.get(c, c)
     ink = [c for c in chars if c != ' ']
-    boxes = {c: font.getbbox(glyph(c), anchor='ls', stroke_width=stroke) for c in ink}
+    box = lambda b: (math.floor(b[0]), math.floor(b[1]), math.ceil(b[2]), math.ceil(b[3]))      # (a part-pixel stroke)
+    boxes = {c: box(font.getbbox(glyph(c), anchor='ls', stroke_width=stroke)) for c in ink}
     top = min(b[1] for c, b in boxes.items() if c not in tuck)
     bottom = max(b[3] for c, b in boxes.items() if c not in tuck)
     drop = {c: max(0, top - boxes[c][1]) for c in tuck if c in boxes}
@@ -171,6 +104,42 @@ def bake(out, name, file, size, chars, stroke=0, weight=None, subs=None, tuck=''
     print('%-6s %3dpx  cell height %3d  atlas %dx%d  %d glyphs' % (name, size, height, ATLAS_W, atlas_h, len(glyphs)))
 
 
+def bake_icons(out, name, size, over=8):
+    """The 24-unit outline icons (2 units wide, round ends) drawn `over` times too big and scaled down."""
+    import xml.etree.ElementTree as ET
+    from fontTools.pens.recordingPen import RecordingPen
+    from fontTools.svgLib.path import parse_path
+    cell, k = size + 2 * PAD, size * over / 24
+    atlas, glyphs = Image.new('L', (ATLAS_W, cell), 0), {}
+    for i, (c, icon) in enumerate(ICONS.items()):
+        img = Image.new('L', (size * over, size * over), 0)
+        d, r = ImageDraw.Draw(img), k
+        def line(pts):
+            pts = [(x * k, y * k) for x, y in pts]
+            for a, b in zip(pts, pts[1:]): d.line([a, b], fill=255, width=round(2 * r))
+            for x, y in pts: d.ellipse([x - r, y - r, x + r, y + r], fill=255)
+        for el in ET.parse(os.path.join(SRC, 'tabler', icon + '.svg')).getroot():
+            if el.get('stroke') == 'none' or not el.get('d'): continue
+            pen = RecordingPen(); parse_path(el.get('d'), pen)
+            at = start = None
+            for op, pts in pen.value:
+                if op == 'moveTo': at = start = pts[0]
+                elif op == 'lineTo': line([at, pts[0]]); at = pts[0]
+                elif op in ('curveTo', 'qCurveTo'):
+                    P, n = [at] + list(pts), len(pts)
+                    bern = {2: (1, 2, 1), 3: (1, 3, 3, 1)}[n]
+                    line([tuple(sum(bern[j] * (1 - t / 24) ** (n - j) * (t / 24) ** j * P[j][a] for j in range(n + 1)) for a in (0, 1)) for t in range(25)])
+                    at = pts[-1]
+                elif op == 'closePath': line([at, start])
+        atlas.paste(img.resize((size, size), Image.LANCZOS), (i * cell + PAD, PAD))
+        glyphs[c] = {'x': i * cell, 'y': 0, 'w': cell, 'h': cell, 'ox': 0, 'advance': cell}
+    meta = {'source': 'tabler', 'size': size, 'cellHeight': cell, 'baseline': cell, 'glyphs': glyphs,
+            'width': ATLAS_W, 'height': cell, 'alpha': base64.b64encode(atlas.tobytes()).decode('ascii')}
+    with open(os.path.join(out, name + '.json'), 'w') as f:
+        json.dump(meta, f, separators=(',', ':'), ensure_ascii=False)
+    print('%-6s %3dpx  %d icons' % (name, size, len(glyphs)))
+
+
 if __name__ == '__main__':
     import sys
     for app in sys.argv[1:] or sorted(FONTS):
@@ -179,3 +148,5 @@ if __name__ == '__main__':
         print(app)
         for spec in FONTS[app]:
             bake(out, *spec)
+        bake_icons(out, 'icons', 28)
+        bake_icons(out, 'icons_l', 32)

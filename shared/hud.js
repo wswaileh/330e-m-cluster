@@ -80,7 +80,7 @@
  *             left scale's line, target px, at most 32 points, its corners already rounded; the right scale is its
  *             mirror), "scale" [arc length at 0, at the top mark], "dial" [x, y, r] and "dialAng" [full, empty] (the fuel
  *             dial; the oil one is its mirror), "line" [x0, x1, y, bottom line end x]; speed 0..MVIEW_SPEED, revs
- *             0..MVIEW_RPM; the map window as fill ("hole", "holeWhen"), an oval feathered over "holeOval" px if set;
+ *             0..MVIEW_RPM; the map window as fill ("hole", "holeWhen"), six-sided, feathered over "holeFeather" px; "mstripe" [x, y] M's stripes;
  *             "panel" [[top x, y], [middle x, y], [bottom x, y], inset]: the dark panel inside the left scale (from
  *             inset px inside the line to that chevron edge; mirrored right) and BMW's red glow by the needle. A layout with "mapLive": true and no widget
  *             toggled on mapUp opens and closes the window by u_hole alone, without a rebuild
@@ -1822,14 +1822,15 @@ class HudApp {
     }
 
     /** What the M view's needles and small dials show: [speed, revs, fuel, oil, hybrid battery, water], each 0..1; a dial
-     *  without a value is -1 and gets no mark, so nothing missing reads as empty or cold. */
+     *  without a value is -1 and stays empty, so nothing missing reads as empty or cold. Last: 1 while the engine is off
+     *  (the speed's light is blue then, else red). */
     _mviewVals() {
         const us = this.setting('units') === 'us', max = this._mviewMax();
         const sp = this._raw('speed'), rpm = this._raw('rpm'), fuel = this._raw('fuel'), oil = this._raw('oil');
         const q = (v) => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000;
         const dial = (v, lo, hi) => (isNum(v) ? q((v - lo) / (hi - lo)) : -1);
         return [q(isNum(sp) ? (us ? sp * 0.621371 : sp) / max.speed : 0), q(isNum(rpm) ? rpm / max.rpm : 0),
-            dial(fuel, 0, 1), dial(oil, 50, 150), dial(this._raw('hvSoc'), 0, 100), dial(this._raw('coolant'), 50, 130)];
+            dial(fuel, 0, 1), dial(oil, 50, 150), dial(this._raw('hvSoc'), 0, 100), dial(this._raw('coolant'), 50, 130), isNum(rpm) && rpm < 300 ? 1 : 0];
     }
 
     /** {{token}} -> display text. */
@@ -1885,6 +1886,8 @@ class HudApp {
             case 'evRange': case 'fuelRange': case 'totalRange': { const v = this._raw(tok); return fix(isNum(v) ? (us ? v * 0.621371 : v) : v, 0); }
             case 'rangeNote': return this._ranges().label === 'FUEL' ? '' : 'RANGE';     // by the pump: the km aren't known to be petrol only
             case 'hvKw': { const v = this._raw('hvKw'); return isNum(v) ? String(Math.round(v) || 0) : '--'; }
+            // the bolt by the battery's power (font "icons_l"): one text while it drives, another, green, while it charges
+            case 'kwOut': case 'kwIn': return (this._raw('hvKw') < 0) === (tok === 'kwIn') ? 'z' : '';
             case 'hvTemp': { const v = this._raw('hvTemp'); return isNum(v) ? String(Math.round(usT ? v * 9 / 5 + 32 : v)) : '--'; }
             case 'ambient': {
                 const v = this._raw('ambient');
@@ -2346,11 +2349,11 @@ class HudApp {
             c.uniform(ref, 'u_dialAng', w.dialAng);
             c.uniform(ref, 'u_line', [w.line[0] - w.x, w.line[1] - w.x, w.line[2] - w.y, w.line[3] - w.x]);
             c.uniform(ref, 'u_hole', this._hole(w));
-            c.uniform(ref, 'u_holeR', [this._holeRadius(w)]);
             const pn = w.panel;     // [[top x, y], [middle x, y], [bottom x, y], inset]
             c.uniform(ref, 'u_panel', pn ? [pn[0][0] - w.x, pn[0][1] - w.y, pn[1][0] - w.x, pn[1][1] - w.y] : [0, 0, 0, 1]);
             c.uniform(ref, 'u_panelB', pn ? [pn[2][0] - w.x, pn[2][1] - w.y, pn[3], 0] : [0, 2, 0, 0]);
-            c.uniform(ref, 'u_oval', [isNum(w.holeOval) ? w.holeOval : 0]);
+            c.uniform(ref, 'u_feather', [isNum(w.holeFeather) ? w.holeFeather : 30]);
+            c.uniform(ref, 'u_stripe', w.mstripe ? [w.mstripe[0] - w.x, w.mstripe[1] - w.y] : [-999, 0]);
         } else if (w.type === 'vdash') {
             // the bracket lines (target px): [x0, y0, x1, y1, width, brightness 0..1]
             const seg = [], segW = [];
@@ -2964,6 +2967,7 @@ class HudApp {
             x.c.uniform(x.ref, 'u_oil', [vals[3]]);
             x.c.uniform(x.ref, 'u_batt', [vals[4]]);
             x.c.uniform(x.ref, 'u_water', [vals[5]]);
+            x.c.uniform(x.ref, 'u_ev', [vals[6]]);
         } else if (w.type === 'mdash') {
             const vals = x.gauges.map(([u, G]) => {
                 const v = G.signal ? this._raw(G.signal) : null;

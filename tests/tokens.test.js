@@ -24,6 +24,7 @@ const ALL = ['hvSoc', 'evRange', 'fuelRange', 'totalRange', 'hvKw', 'hvTemp'];
     units['7:DD69'] = [0x62, 0xDD, 0x69, 0xFF, 0xFF, 0xE7, 0x74];              // -62.84 A
     hu.feed('de.bmw.infotainment.KombiIF', 'statusRangeTankStatus', { fluidLevelFuelTank: 25, range: 290 });
     hu.feed(EFF, 'statusBatteryTemperature', { statusBatteryTemperature: { actualValueTemperatureHighVoltageStorage: 77 } });
+    assert.deepStrictEqual([t('kwOut'), t('kwIn')], ['z', '']);
     await until(() => t('hvSoc') === '64' && t('hvKw') === '22', 'charge and power');
     assert.strictEqual(t('hvTemp'), '27');
     assert.strictEqual(t('evRange'), '--', 'nothing learned yet');
@@ -41,26 +42,30 @@ const ALL = ['hvSoc', 'evRange', 'fuelRange', 'totalRange', 'hvKw', 'hvTemp'];
     units['7:DD69'] = [0x62, 0xDD, 0x69, 0x00, 0x00, 0x0F, 0xA0];              // +40 A
     await until(() => t('hvKw') === '-14', 'charging');
 
+    assert.deepStrictEqual([t('kwOut'), t('kwIn')], ['', 'z'], 'the charging bolt');
+
     // the car's signals reach the learning: 36 km/h with the engine off
     const rpm = (v) => hu.feed('de.bmw.infotainment.vehicle.CDS', 'statusEngineSpeed2', { actualValueRPMEngineCrankshaft: v * 4 });
     const speed = (v) => hu.feed('de.bmw.infotainment.vehicle.Vehicle2', 'statusCarSpeed2', { speedVehicleCentreOfGravity: v * 64 });
     rpm(0); speed(36); hud.phev._begin(64); const km0 = hud.phev.seg.km;
     await until(() => hud.phev.seg.km > km0 + 0.008, 'distance');
     assert.strictEqual(hud.phev.seg.engine, false);
+    assert.strictEqual(hud._mviewVals()[6], 1, 'electric: the speed glows blue');
     rpm(1500); await until(() => hud.phev.seg.engine, 'engine seen');
     assert(hud.phev.last > 0, 'the charge reaches the learning');
 
     // the scales: 240 km/h and 7000 rpm are their ends
     speed(240); rpm(7000); hud.rpmF = null;
     assert.deepStrictEqual(hud._mviewVals().slice(0, 2), [1, 1]);
+    assert.strictEqual(hud._mviewVals()[6], 0, 'on the engine: red');
     speed(120); rpm(3500);
     assert.deepStrictEqual(hud._mviewVals().slice(0, 2), [0.5, 0.5]);
 
     // the four small dials: petrol, oil 50..150 C, battery, water 50..130 C; -1 (no mark) without a value
     const temps = (oil, water) => hu.feed('de.bmw.infotainment.vehicle.CDS', 'statusEngineTemperature', { temperatureEngineDrive: water + 48, temperatureEngineOilDrive: oil + 48 });
-    assert.deepStrictEqual(hud._mviewVals().slice(3), [-1, 0.64, -1], 'no oil or water yet');
+    assert.deepStrictEqual(hud._mviewVals().slice(3, 6), [-1, 0.64, -1], 'no oil or water yet');
     temps(100, 90);
-    assert.deepStrictEqual(hud._mviewVals().slice(3), [0.5, 0.64, 0.5]);
+    assert.deepStrictEqual(hud._mviewVals().slice(3, 6), [0.5, 0.64, 0.5]);
     hu.ctx.settings.values.rangeMeaning = 'unknown'; assert.strictEqual(t('rangeNote'), 'RANGE');
     hu.ctx.settings.values.rangeMeaning = 'fuel'; assert.strictEqual(t('rangeNote'), '');
 
