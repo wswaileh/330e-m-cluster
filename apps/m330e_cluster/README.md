@@ -6,19 +6,14 @@ An M-style instrument cluster for a 2020 BMW 330e (iDrive 7), made from bimmer-l
 
 **Only run on the Mac simulator so far. Not yet tried in a car.** Before driving with it, do the [parked check](../../docs/CAR-CHECK.md): BMW's warnings must show over it.
 
-- **Left:** speed (0-240 km/h). Under it the hybrid battery: electric range, power (minus, with a green bolt, is charging) and temperature.
+- **Left:** speed (0-260 km/h).
 - **Light by the speed needle:** blue while the engine is off, red while it runs.
 - **Middle:** the phone's map (Maps on cluster), black without one. The driver camera's spot above it stays clear.
-- **Right:** revs (0-7000), gear, drive mode and petrol range.
+- **Right:** revs (0-7000), gear and drive mode.
 - **Corner dials with their figures:** battery over petrol on the left, water over oil on the right. Battery and petrol turn red when low; water and oil are blue when cold and red when hot.
-- **Bottom:** clock, total range, outside temperature.
+- **Bottom:** clock, range (the car's own figure), outside temperature.
 
 `--` means the car isn't sending that value now. The app only reads from the car.
-
-## Ranges
-
-- **Electric:** learned from your own electric driving; `--` until about 5 km of it. An estimate.
-- **Petrol and total:** the car sends one range figure. Set **What the car's range figure is** once you have compared it with BMW's own cluster. Until then RANGE stands under it and the total stays `--`.
 
 ## Settings to check
 

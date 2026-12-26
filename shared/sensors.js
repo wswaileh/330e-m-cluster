@@ -51,7 +51,6 @@ const LIST = [
     { id: 'hvSoc', name: 'Hybrid battery (plug-in hybrids)', cat: 'Fuel', head: 'BATTERY', tok: 'hvSoc', unit: () => '%' },
     { id: 'hvKw', name: 'Hybrid battery power', cat: 'Fuel', head: 'E-POWER', tok: 'hvKw', unit: () => 'KW' },
     { id: 'hvTemp', name: 'Hybrid battery temperature', cat: 'Temps', head: 'HV BATT', tok: 'hvTemp', unit: T, suffix: '°' },
-    { id: 'evRange', name: 'Electric range (learned)', cat: 'Fuel', head: 'E-RANGE', tok: 'evRange', unit: (us) => (us ? 'MI' : 'KM') },
     { id: 'tyrePFL', name: 'Tyre pressure, front left', cat: 'Tyres', head: 'FL', tok: 'tyreP:FL', unit: P },
     { id: 'tyrePFR', name: 'Tyre pressure, front right', cat: 'Tyres', head: 'FR', tok: 'tyreP:FR', unit: P },
     { id: 'tyrePRL', name: 'Tyre pressure, rear left', cat: 'Tyres', head: 'RL', tok: 'tyreP:RL', unit: P },

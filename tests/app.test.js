@@ -8,7 +8,7 @@ const set = (k) => { const s = app.settings.find((x) => x.key === k); assert(s, 
 
 assert.strictEqual(app.id, 'm330e_cluster');
 assert.strictEqual(app.title, '330e M Cluster');
-assert.strictEqual(app.version, '0.1.0');
+assert.strictEqual(app.version, '0.1.1');
 assert.strictEqual(app.config.target, 'panel');
 assert.deepStrictEqual(set('hudLayout').options.map((o) => o[0]), ['off', 'm330e', 'grid', 'mapcal']);
 ['hudLayout', 'inComfort', 'inSport', 'inEco'].forEach((k) => assert.strictEqual(set(k).default, 'm330e', k));
@@ -20,7 +20,7 @@ assert.strictEqual(set('cameraNotch').default, true);
 assert.strictEqual(set('mapInTheme').default, true);
 assert.strictEqual(set('holiday').default, 'off');
 assert.strictEqual(set('tankLitres').default, 40);
-assert.strictEqual(set('rangeMeaning').default, 'unknown');
+assert(!app.settings.some((s) => s.key === 'rangeMeaning'), 'one range, the car\'s: nothing to choose');
 assert.strictEqual(set('timeZone').default, 10013);
 assert.strictEqual(set('clock').default, '24h');
 assert.strictEqual(set('demo').default, 'off');

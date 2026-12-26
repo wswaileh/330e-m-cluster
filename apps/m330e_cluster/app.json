@@ -1,8 +1,8 @@
 {
   "id": "m330e_cluster",
   "title": "330e M Cluster",
-  "description": "An M-style instrument cluster for a BMW 330e: the phone map in the middle, hybrid battery, temperatures, and petrol and electric range on their own",
-  "version": "0.1.0",
+  "description": "An M-style instrument cluster for a BMW 330e: the phone map in the middle, hybrid battery, temperatures and the range",
+  "version": "0.1.1",
   "vendor": "custom",
   "loggingId": "OAC1",
   "autostart": true,
@@ -35,8 +35,6 @@
     "smart_temps.js",
     "hud_holiday.js",
     "garland.js",
-    "range_model.js",
-    "phev_range.js",
     "hv_power.js"
   ],
   "signals": {
@@ -577,26 +575,6 @@
         108,
         109,
         110
-      ]
-    },
-    {
-      "key": "rangeMeaning",
-      "label": "What the car's range figure is",
-      "type": "choice",
-      "default": "unknown",
-      "options": [
-        [
-          "unknown",
-          "Not checked yet (shown as RANGE)"
-        ],
-        [
-          "fuel",
-          "Petrol only"
-        ],
-        [
-          "total",
-          "Petrol and electric together"
-        ]
       ]
     },
     {
@@ -1217,7 +1195,7 @@
       "powerKw": 285
     },
     "mview": {
-      "metricMax": 240,
+      "metricMax": 260,
       "rpmMax": 7000
     }
   }

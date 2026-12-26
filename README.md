@@ -1,11 +1,11 @@
 # 330e M Cluster
 
-An M-style instrument cluster for a **2020 BMW 330e with iDrive 7**, installed through the community [MGU Store](https://github.com/robertnisipeanu/mgu-store). The phone's map in the middle, and what BMW's hybrid cluster leaves out: temperatures, battery power, and petrol and electric range on their own.
+An M-style instrument cluster for a **2020 BMW 330e with iDrive 7**, installed through the community [MGU Store](https://github.com/robertnisipeanu/mgu-store). The phone's map in the middle, and what BMW's hybrid cluster leaves out: the battery's charge, petrol, water and oil in four small dials.
 
 ![On petrol](docs/images/330e-petrol.jpg)
 ![Driving electric: the light by the speed turns blue](docs/images/330e-electric.jpg)
 
-> **Not tried in a car yet.** These pictures are from a simulator on a Mac. Do the [parked check](docs/CAR-CHECK.md) before driving with it. If BMW's warnings don't show over it, don't drive with it.
+> **Not tried in a car yet.** These pictures are from a simulator on a Mac, with made-up values and a drawn map. Do the [parked check](docs/CAR-CHECK.md) before driving with it. If BMW's warnings don't show over it, don't drive with it.
 
 ## Install
 
@@ -26,4 +26,4 @@ An unofficial hobby project, not made, approved or supported by BMW. It draws ov
 
 ## Credits and licence
 
-MIT. Made from [bimmer-lab/apps](https://github.com/bimmer-lab/apps) (Cluster Themes 0.19.11) and its M view by [Asksket](https://github.com/Asksket/apps), on [cauliflowermossgrape's MGU App Kit](https://github.com/cauliflowermossgrape/idrive7-apps), whose eDrive and Redline apps the electric range and battery power come from. Drawn through [cluster-render](https://github.com/robertnisipeanu/idrive-apps). Everything else is in the app's [NOTICE](apps/m330e_cluster/NOTICE).
+MIT. Made from [bimmer-lab/apps](https://github.com/bimmer-lab/apps) (Cluster Themes 0.19.11) and its M view by [Asksket](https://github.com/Asksket/apps), on [cauliflowermossgrape's MGU App Kit](https://github.com/cauliflowermossgrape/idrive7-apps), whose Redline app the battery readings come from. Drawn through [cluster-render](https://github.com/robertnisipeanu/idrive-apps). Everything else is in the app's [NOTICE](apps/m330e_cluster/NOTICE).

@@ -263,7 +263,6 @@ const path = require('path');
 const sensors = require('./sensors');
 const { ClusterRender, DEFAULT_PATH } = require('./cluster_render_client.js');
 const Layouts = require('./layouts');
-const { PhevRange, splitRange } = require('./phev_range');
 const { HvPower } = require('./hv_power');
 const { THEMES, M_STRIPE, LIGHTS, VERDICT, color } = require('./hud_themes');
 const ShiftScore = require('./shift_score');
@@ -348,10 +347,8 @@ const TILE_MAX = 14;       // half a flash: red, then the normal colour
 // widgets that show the shift cue (the reaction time is learned only while one of them is drawn)
 const MVIEW_RPM = 8000;            // the M view theme's rev scale: 0..8 (app.json config.mview.rpmMax wins)
 const MVIEW_SPEED = { us: 200, metric: 330 };   // (config.mview.metricMax)
-const PHEV_TICK_MS = 1000;         // speed and revs into the learned electric range (phev_range.js)
 const KW_EVERY_MS = 400;           // hybrid battery power, while a readout shows it
 const HV_TEMP_STALE_MS = 30 * 60000;   // the battery's temperature comes on change only
-const SIGNAL_FRESH_MS = 5000;
 const PARKED_MS = 180000;          // a car that never sends its state: units are asked this long after it last moved or ran
 const KOMBI = 'de.bmw.infotainment.KombiIF', ENVIRONMENT = 'de.bmw.infrastructure.EnvironmentalInformation';
 /** The first value of `key` anywhere in a signal's value (it arrives plain, wrapped or as a list). */
@@ -549,7 +546,6 @@ class HudApp {
         this.needsIntake = false;        // a shown widget uses the intake temperature
         this.hvSoc = null; this.hvSocAt = 0;  // %, a plug-in hybrid's battery charge (HV_SOC)
         this.needsHv = false;            // a shown widget uses it
-        this.phev = new PhevRange(path.join(ctx.dataDir, 'ev_range.json'), this.log);   // the learned electric range
         this.hvPower = null; this.needsKw = false;       // the hybrid battery's power (hv_power.js)
         this.hvTemp = null; this.hvTempAt = 0;           // deg C
         this.fuelObd = null; this.fuelObdAt = 0;  // %, the fuel level from the engine unit (FUEL_OBD)
@@ -667,7 +663,7 @@ class HudApp {
         const j = JSON.stringify(shown) + ' ' + ids.join(' ');
         this.needsBoost = /boost/.test(j);
         this.needsIntake = /intake/.test(j);
-        this.needsHv = /hvSoc|evRange|fuelRange|totalRange/.test(j);
+        this.needsHv = /hvSoc/.test(j);
         this.needsKw = /hvKw/.test(j);
         this.needsFuel = /fuel/i.test(j);
     }
@@ -823,7 +819,6 @@ class HudApp {
                 ExteriorTemperature: (v) => {
                     const t = v && v.temperatureExterior;
                     this.ambient = isNum(t) && t !== 255 ? t * 0.5 - 40 : null;
-                    this.phev.ambient(this.ambient);
                 },
             },
             'de.bmw.infotainment.drivingexcitement.FES': {
@@ -1010,7 +1005,6 @@ class HudApp {
         if (this.target === 'hud') this.claimTimer = setInterval(() => this._guard('hud claim', () => this._hudClaim()), CLAIM_MS);
         this._status();
         this._startDme();
-        this.phevTimer = setInterval(() => this._guard('electric range', () => this._phevTick()), PHEV_TICK_MS);
         if (this.waze) { this.waze.start(); this._wazeWant(); }
         this.screen.start();
     }
@@ -1106,7 +1100,6 @@ class HudApp {
                     if (isNum(v)) {
                         if (hvMiss >= 3 || !isNum(this.hvSoc)) this.log.info('hybrid battery: ' + v.toFixed(1) + ' % from the battery unit (SME 0x07, DDBC)');
                         this.hvSoc = v; this.hvSocAt = Date.now(); hvMiss = 0;
-                        this.phev.soc(v);
                     } else if (++hvMiss === 3) {
                         this.log.info('hybrid battery: no answer from the battery unit (' + ((rd.raws[rd.key(HV_SOC)] || {}).why || '?') + '); asked once a minute');
                     }
@@ -1134,8 +1127,6 @@ class HudApp {
         clearInterval(this.themeTimer);
         clearInterval(this.statusTimer);
         clearInterval(this.dmeTimer);
-        clearInterval(this.phevTimer);
-        this.phev.save();
         clearInterval(this.claimTimer);
         clearTimeout(this.statusAskT);
         clearTimeout(this.diagTimer); this.diagTimer = null;
@@ -1753,9 +1744,6 @@ class HudApp {
         if (name === 'hvSoc') return isNum(this.hvSoc) && Date.now() - this.hvSocAt < HV_STALE_MS ? this.hvSoc : this.car.data().demo ? 64 : null;
         if (name === 'hvKw') return this.car.data().demo ? 22 : this.hvPower ? this.hvPower.kw() : null;
         if (name === 'hvTemp') return this.car.data().demo ? 27 : isNum(this.hvTemp) && Date.now() - this.hvTempAt < HV_TEMP_STALE_MS ? this.hvTemp : null;
-        if (name === 'evRange') { const v = this.car.data().demo ? 31 : this.phev.evKm(this._raw('hvSoc')); return isNum(v) ? Math.round(v) : null; }
-        if (name === 'fuelRange') return this._ranges().fuelKm;
-        if (name === 'totalRange') return this._ranges().totalKm;
         if (name === 'fuel' || name === 'range' || name === 'ambient') {
             // the kit's demo drive has none of these: made-up but steady values while it runs
             const demo = this.car.data().demo;
@@ -1808,17 +1796,6 @@ class HudApp {
         return SETUP[this.driveMode === 'sport' && this.driveVariant === 'plus' ? 'sportplus' : this.driveMode];
     }
 
-    /** The car's one range figure split by what the "rangeMeaning" setting says it is (phev_range.js). */
-    _ranges() { return splitRange(this._raw('range'), this._raw('evRange'), this.ctx.settings.item('rangeMeaning') ? this.setting('rangeMeaning') : 'unknown'); }
-
-    /** Speed and revs, while they are current, into the learned electric range. Never from the demo. */
-    _phevTick() {
-        const d = this.car.data(), at = this.car.at || {}, now = Date.now();
-        if (d.demo) return;
-        if (isNum(d.rpm) && now - at.rpm < SIGNAL_FRESH_MS) this.phev.rpm(d.rpm);
-        if (isNum(d.speed) && now - at.speed < SIGNAL_FRESH_MS) this.phev.speed(d.speed);
-    }
-
     /** May control units be asked now? Not once the car is off or left, so they can sleep (the switch-off guard's state);
      *  a car that never says: until PARKED_MS after it last moved or ran its engine. */
     _mayAsk() {
@@ -1835,6 +1812,12 @@ class HudApp {
     _mviewMax() {
         const m = this.config.mview || {}, us = this.setting('units') === 'us';
         return { speed: us ? MVIEW_SPEED.us : m.metricMax || MVIEW_SPEED.metric, rpm: m.rpmMax || MVIEW_RPM };
+    }
+
+    /** The M view's marks: numbers on the speed scale, steps per number, the same for revs. A mark every 10 mph / km/h and 500 rpm. */
+    _mviewTicks() {
+        const us = this.setting('units') === 'us', top = this._mviewMax(), step = us || top.speed % 30 ? 20 : 30;
+        return [top.speed / step, step / 10, top.rpm / 1000, 2];
     }
 
     /** What the M view's needles and small dials show: [speed, revs, fuel, oil, hybrid battery, water], each 0..1; one
@@ -1899,8 +1882,6 @@ class HudApp {
             case 'u:dist': return us ? 'MI' : 'KM';
             case 'avgSpeed': { const v = this._avgSpeed(); return fix(isNum(v) ? (us ? v * 0.621371 : v) : v, 0); }
             case 'range': { const v = this._raw('range'); return fix(isNum(v) ? (us ? v * 0.621371 : v) : v, 0); }
-            case 'evRange': case 'fuelRange': case 'totalRange': { const v = this._raw(tok); return fix(isNum(v) ? (us ? v * 0.621371 : v) : v, 0); }
-            case 'rangeNote': return this._ranges().label === 'FUEL' ? '' : 'RANGE';     // by the pump: the km aren't known to be petrol only
             case 'hvKw': { const v = this._raw('hvKw'); return isNum(v) ? String(Math.round(v) || 0) : '--'; }
             // the bolt by the battery's power (font "icons_l"): one text while it drives, another, green, while it charges
             case 'kwOut': case 'kwIn': return (this._raw('hvKw') < 0) === (tok === 'kwIn') ? 'z' : '';
@@ -2354,8 +2335,8 @@ class HudApp {
             c.uniform(ref, 'u_cum', cum, { type: 'float' });
             c.uniform(ref, 'u_n', [path.length]);
             c.uniform(ref, 'u_scale', [w.scale[0], w.scale[1], 0, acc]);
-            const us = this.setting('units') === 'us', top = this._mviewMax();
-            c.uniform(ref, 'u_ticks', [top.speed / (us ? 20 : 30), us ? 2 : 3, top.rpm / 1000, 2]);   // a mark every 10 mph / 10 km/h; every 500 rpm
+            const top = this._mviewMax();
+            c.uniform(ref, 'u_ticks', this._mviewTicks());
             const [redFrom, orange] = this._redMarks(top.rpm);
             c.uniform(ref, 'u_redFrom', [redFrom]);
             c.uniform(ref, 'u_orange', [orange]);
