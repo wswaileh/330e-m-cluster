@@ -570,7 +570,7 @@ class HudApp {
         this.pixelBytes = 0;             // what the layout's image layers and glyph atlases cost of cluster-render's pixel memory
         this.atlases = new Map();        // "<conn>:<font>" -> { ref, c, ci, cols, rows, cellW, cellH, chars, bytes }: R8 assets, kept across rebuilds
         this.targetState = null;         // { state, holder, reason } of our target
-        this.rpmF = null; this.rpmShown = null; this.lastTickT = 0;
+        this.rpmF = null; this.rpmShown = null; this.speedF = null; this.lastTickT = 0;
         this.themeName = null;
         this.flash = false;
         this.problem = null;             // why nothing shows (a bad layout), for the status line
@@ -1822,14 +1822,16 @@ class HudApp {
 
     /** What the M view's needles and small dials show: [speed, revs, fuel, oil, hybrid battery, water], each 0..1; one
      *  without a value is -1 and shows no needle or fill, so nothing missing reads as empty or cold. Last: 1 while the engine is off
-     *  (the speed's light is blue then, else red). */
+     *  (the speed's light is blue then, else red); 1 while the hybrid battery is being charged; the drive mode's accent. */
     _mviewVals() {
         const us = this.setting('units') === 'us', max = this._mviewMax();
-        const sp = this._raw('speed'), rpm = this._raw('rpm'), fuel = this._raw('fuel'), oil = this._raw('oil');
-        const q = (v) => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000;
+        const now = this._raw('speed'), sp = isNum(now) && isNum(this.speedF) ? this.speedF : now, rpm = this._raw('rpm'), fuel = this._raw('fuel'), oil = this._raw('oil');
+        const q = (v) => Math.round(Math.min(1, Math.max(0, v)) * 5000) / 5000;     // a step: a quarter px on the scale
+        const kw = this._raw('hvKw'), off = isNum(rpm) && rpm < 300;
         const dial = (v, lo, hi) => (isNum(v) ? q((v - lo) / (hi - lo)) : -1);
         return [dial(us && isNum(sp) ? sp * 0.621371 : sp, 0, max.speed), dial(rpm, 0, max.rpm),
-            dial(fuel, 0, 1), dial(oil, 50, 150), dial(this._raw('hvSoc'), 0, 100), dial(this._raw('coolant'), 50, 130), isNum(rpm) && rpm < 300 ? 1 : 0];
+            dial(fuel, 0, 1), dial(oil, 50, 150), dial(this._raw('hvSoc'), 0, 100), dial(this._raw('coolant'), 50, 130), off ? 1 : 0,
+            isNum(kw) && kw < -2 ? 1 : 0, this.driveMode === 'sport' ? 2 : off || this.drivePhev ? 1 : 0];
     }
 
     /** {{token}} -> display text. */
@@ -2315,7 +2317,7 @@ class HudApp {
             // the left scale's line: the points where its pieces meet (layer px), each piece straight or an arc ("arcs":
             // [centre x, y, radius, sweep radians], radius 0 = straight), and the arc length at each point (the shader
             // mirrors it for the right)
-            const path = w.path.slice(0, 16), pts = [], arc = [], cum = [];
+            const path = w.path.slice(0, 9), pts = [], arc = [], cum = [];
             let acc = 0;
             path.forEach((pt, i) => {
                 if (i) {
@@ -2324,11 +2326,11 @@ class HudApp {
                 }
                 const g = (w.arcs || [])[i];
                 pts.push(pt[0] - w.x, pt[1] - w.y); cum.push(acc);
-                arc.push(g && g[2] ? g[0] - w.x : 0, g && g[2] ? g[1] - w.y : 0, g && g[2] ? g[2] : 0, g && g[2] ? g[3] : 0);
+                if (i < 8) arc.push(g && g[2] ? g[0] - w.x : 0, g && g[2] ? g[1] - w.y : 0, g && g[2] ? g[2] : 0, g && g[2] ? g[3] : 0);
             });
-            while (pts.length < 32) pts.push(0);
-            while (arc.length < 64) arc.push(0);
-            while (cum.length < 16) cum.push(0);
+            while (pts.length < 18) pts.push(0);
+            while (arc.length < 32) arc.push(0);
+            while (cum.length < 9) cum.push(0);
             c.uniform(ref, 'u_size', [w.w, w.h]);
             c.uniform(ref, 'u_path', pts, { type: 'vec2' });
             c.uniform(ref, 'u_arc', arc, { type: 'vec4' });
@@ -2337,12 +2339,15 @@ class HudApp {
             c.uniform(ref, 'u_scale', [w.scale[0], w.scale[1], 0, acc]);
             const top = this._mviewMax();
             c.uniform(ref, 'u_ticks', this._mviewTicks());
+            c.uniform(ref, 'u_inner', [].concat.apply([], w.inner.map((g) => [g[0] - w.x, g[1] - w.y, g[2], g[3]])), { type: 'vec4' });
+            c.uniform(ref, 'u_step', [w.step[0] - w.x, w.step[1] - w.y, w.step[2] - w.x]);
+            c.uniform(ref, 'u_focus', [w.focus[0] - w.x, w.focus[1] - w.y]);
             const [redFrom, orange] = this._redMarks(top.rpm);
             c.uniform(ref, 'u_redFrom', [redFrom]);
             c.uniform(ref, 'u_orange', [orange]);
-            // "dialTop" [centre y, sweep degrees]: a second dial above each (hybrid battery left, water right)
-            c.uniform(ref, 'u_dial', [w.dial[0] - w.x, w.dial[1] - w.y, w.dial[2], w.dialTop ? w.dialTop[0] - w.y : 0]);
-            c.uniform(ref, 'u_sweep', [w.dialTop ? w.dialTop[1] : 1]);
+            // "dialTop" [centre x, y, start, sweep degrees]: the dial in the top corner (hybrid battery left, oil right)
+            c.uniform(ref, 'u_dial', [w.dial[0] - w.x, w.dial[1] - w.y, w.dial[2]]);
+            c.uniform(ref, 'u_top', [w.dialTop[0] - w.x, w.dialTop[1] - w.y, w.dialTop[2], w.dialTop[3]]);
             c.uniform(ref, 'u_dialAng', w.dialAng);
             c.uniform(ref, 'u_line', [w.line[0] - w.x, w.line[1] - w.x, w.line[2] - w.y, w.line[3] - w.x]);
             c.uniform(ref, 'u_hole', this._hole(w));
@@ -2702,6 +2707,7 @@ class HudApp {
 
     _tick() {
         const now = Date.now();
+        this._smoothSpeed(this.lastTickT ? Math.min(500, now - this.lastTickT) : 0);
         this._smoothRpm(now);
         this._cueTick(now);
         if (now - (this.bumpAt || 0) >= 1000) { this.bumpAt = now; smartTemps.bumpTick(this); }
@@ -2734,6 +2740,13 @@ class HudApp {
     _avgSpeed() {
         if (this.car.data().demo) return 54;
         return this.tripMs >= 60000 ? this.tripKm / (this.tripMs / 3600000) : null;
+    }
+
+    /** The speed needle glides to each new value (80 ms, whatever the frame rate) and rests exactly on it; none, no needle. */
+    _smoothSpeed(dt) {
+        const raw = this._raw('speed');
+        if (!isNum(raw) || !isNum(this.speedF) || Math.abs(raw - this.speedF) < 0.05) this.speedF = isNum(raw) ? raw : null;
+        else this.speedF += (raw - this.speedF) * (1 - Math.exp(-dt / 80));
     }
 
     /** BMW-like tach: a 120 ms filter, and a readout that moves in 50 rpm steps, only by 40 rpm or more. */
@@ -2965,6 +2978,8 @@ class HudApp {
             x.c.uniform(x.ref, 'u_batt', [vals[4]]);
             x.c.uniform(x.ref, 'u_water', [vals[5]]);
             x.c.uniform(x.ref, 'u_ev', [vals[6]]);
+            x.c.uniform(x.ref, 'u_regen', [vals[7]]);
+            x.c.uniform(x.ref, 'u_accent', [vals[8]]);
         } else if (w.type === 'mdash') {
             const vals = x.gauges.map(([u, G]) => {
                 const v = G.signal ? this._raw(G.signal) : null;

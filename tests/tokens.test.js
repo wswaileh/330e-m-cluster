@@ -38,11 +38,12 @@ const ALL = ['hvSoc', 'range', 'hvKw', 'hvTemp'];
     assert.strictEqual(hud._mviewVals()[6], 1, 'electric: the speed glows blue');
 
     // the scales: 260 km/h and 7000 rpm are their ends
-    speed(260); rpm(7000); hud.rpmF = null;
+    const still = () => { hud.speedF = null; hud.rpmF = null; };
+    speed(260); rpm(7000); still();
     assert.deepStrictEqual(hud._mviewVals().slice(0, 2), [1, 1]);
     assert.deepStrictEqual(hud._mviewTicks(), [13, 2, 7, 2], 'a number every 20 km/h, a mark every 10; a number every 1000 rpm');
     assert.strictEqual(hud._mviewVals()[6], 0, 'on the engine: red');
-    speed(130); rpm(3500);
+    speed(130); rpm(3500); still();
     assert.deepStrictEqual(hud._mviewVals().slice(0, 2), [0.5, 0.5]);
 
     // the four small dials: petrol, oil 50..150 C, battery, water 50..130 C; -1 (no mark) without a value
@@ -54,6 +55,19 @@ const ALL = ['hvSoc', 'range', 'hvKw', 'hvTemp'];
     // a plug-in hybrid's own modes by name, not as Comfort
     const drive = (v) => hu.feed('de.bmw.infotainment.drivingexcitement.FES', 'statusFESVehicleDynamicSwitchHMI', { actualValueModeDrivingExperience: v });
     [[17, 'HYBRID'], [18, 'HYBRID'], [20, 'ELECTRIC'], [22, 'BATTERY'], [15, 'SPORT'], [4, 'COMFORT']].forEach((m) => { drive(m[0]); assert.strictEqual(t('mode'), m[1], 'mode ' + m[0]); });
+
+    // the needle glides to a new speed the same way at any frame rate, and rests exactly on it
+    const glide = (steps, dt) => { hud.speedF = 0; for (let i = 0; i < steps; i++) hud._smoothSpeed(dt); return hud.speedF; };
+    clearInterval(hud.tickTimer); speed(100);
+    assert(Math.abs(glide(12, 10) - glide(3, 40)) < 0.001); assert(glide(3, 40) > 70 && glide(3, 40) < 85, 'quick, not a jump');
+    assert.strictEqual(glide(40, 50), 100);
+
+    // the drive mode's accent (silver, blue, red) and the green of a charging battery, only while it is charging
+    const vals = () => hud._mviewVals().slice(7), kw = hud.hvPower.kw;
+    rpm(1500); still();
+    drive(4); assert.strictEqual(vals()[1], 0); drive(17); assert.strictEqual(vals()[1], 1); drive(15); assert.strictEqual(vals()[1], 2); drive(4);
+    [[12, 0], [0, 0], [-14, 1], [null, 0]].forEach((r) => { hud.hvPower.kw = () => r[0]; assert.strictEqual(vals()[0], r[1], r[0] + ' kW'); });
+    hud.hvPower.kw = kw;
 
     // the battery unit goes quiet
     Object.keys(units).forEach((k) => delete units[k]);

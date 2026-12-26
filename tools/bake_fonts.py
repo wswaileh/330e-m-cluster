@@ -32,11 +32,12 @@ LOWER = 'abcdefghijklmnopqrstuvwxyz'
 M330E_FONTS = [
     ('unit', 'BarlowCondensed-SemiBold.ttf', 34, UPPER + DIGITS + '/°%>·.: -'),
     ('head', 'BarlowCondensed-SemiBold.ttf', 24, UPPER + DIGITS + '/°%>·.: -'),
-    ('n_big', 'Goldman-Regular.ttf', 104, DIGITS + 'PRNDSM-', 1),
-    ('n_scale', 'Goldman-Regular.ttf', 32, DIGITS + 'e+-:', 0.35),
-    ('n_small', 'Goldman-Regular.ttf', 21, DIGITS + '-%°', 0.25),
+    ('n_big', 'Goldman-Regular.ttf', 104, DIGITS + 'PRNDSM-', 2),
+    ('n_scale', 'Goldman-Regular.ttf', 35, DIGITS + 'e', 1.1, None, None, '', False),      # printed numbers only: closely set
+    ('w_strip', 'Archivo[wdth,wght].ttf', 40, DIGITS + '+-:', 0, {'Weight': 580, 'Width': 86}),               # the strip at the bottom, as BMW sets it
+    ('n_small', 'Goldman-Regular.ttf', 21, DIGITS + '-%°', 0.5),
     ('w_label', 'Archivo[wdth,wght].ttf', 25, UPPER + ' ', 0, 'Medium'),
-    ('w_unit', 'Archivo[wdth,wght].ttf', 22, LOWER + UPPER + DIGITS + '/°. ', 0, 'Regular'),
+    ('w_unit', 'Archivo[wdth,wght].ttf', 24, LOWER + UPPER + DIGITS + '/°. ', 0, 'Medium'),
 ]
 # Tabler icons (outline), as a font of their own: a text widget with one of these letters draws one in its colour
 ICONS = {'b': 'battery-3', 'g': 'gas-station', 't': 'temperature', 'o': 'droplet', 'z': 'bolt'}
@@ -45,14 +46,18 @@ PAD = 2
 ATLAS_W = 1024
 
 
-def bake(out, name, file, size, chars, stroke=0, weight=None, subs=None, tuck=''):
+def bake(out, name, file, size, chars, stroke=0, weight=None, subs=None, tuck='', tabular=True):
     """stroke: px of extra weight round every glyph (Michroma has one weight). weight: a named instance of a
     variable font (Orbitron: Regular .. Black), for the M theme's squared BMW-style gear, speed and numbers.
     subs: {char: glyph drawn for it} (Orbitron's zero is slashed; the M8's is plain, so its O stands in).
     tuck: characters added to a font after layouts were built on its cell height (° on value / y_val, Nov 7 2026):
     they don't count towards the cell, and one that rises above it is drawn lower so its top meets the cell's."""
     font = ImageFont.truetype(os.path.join(SRC, file), size)
-    if weight: font.set_variation_by_name(weight)
+    if isinstance(weight, dict):      # a point on the font's axes, where no named instance sits
+        axes = [(a['name'].decode() if isinstance(a['name'], bytes) else a['name'], a['default']) for a in font.get_variation_axes()]
+        assert set(weight) <= {n for n, _ in axes}, axes
+        font.set_variation_by_axes([weight.get(n, d) for n, d in axes])
+    elif weight: font.set_variation_by_name(weight)
     subs = subs or {}
     glyph = lambda c: subs.get(c, c)
     ink = [c for c in chars if c != ' ']
@@ -62,7 +67,7 @@ def bake(out, name, file, size, chars, stroke=0, weight=None, subs=None, tuck=''
     bottom = max(b[3] for c, b in boxes.items() if c not in tuck)
     drop = {c: max(0, top - boxes[c][1]) for c in tuck if c in boxes}
     height = bottom - top + 2 * PAD
-    tab = (max(font.getlength(glyph(d)) for d in DIGITS if d in chars) + 2 * stroke) if any(d in chars for d in DIGITS) else 0
+    tab = (max(font.getlength(glyph(d)) for d in DIGITS if d in chars) + 2 * stroke) if tabular and any(d in chars for d in DIGITS) else 0
 
     cells = []
     for c in chars:
@@ -74,8 +79,9 @@ def bake(out, name, file, size, chars, stroke=0, weight=None, subs=None, tuck=''
         w = r - l + 2 * PAD
         img = Image.new('L', (w, height), 0)
         ImageDraw.Draw(img).text((PAD - l, PAD - top + drop.get(c, 0)), glyph(c), font=font, fill=255, anchor='ls', stroke_width=stroke, stroke_fill=255)
-        shift = (tab - adv) / 2 if c in DIGITS else 0
-        cells.append((c, img, round(l - PAD + shift), round(tab if c in DIGITS else adv)))
+        even = tab and c in DIGITS
+        shift = (tab - adv) / 2 if even else 0
+        cells.append((c, img, round(l - PAD + shift), round(tab if even else adv)))
 
     # simple row packing
     x = y = 0

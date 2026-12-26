@@ -233,7 +233,7 @@ const THEMES = {
     },
 };
 // the 330e's M view (layout m330e.json): M's colours, blue for electric, amber for petrol
-THEMES.m330e = Object.assign({}, THEMES.mdash, { name: '330e M', ev: [110, 180, 255, 255], petrol: [255, 186, 84, 255], charge: [92, 220, 160, 255], soft: [184, 190, 199, 255] });
+THEMES.m330e = Object.assign({}, THEMES.mdash, { name: '330e M', fg: [245, 245, 245, 255], ev: [54, 156, 229, 255], petrol: [245, 185, 66, 255], charge: [69, 184, 107, 255], soft: [168, 171, 175, 255], dim: [128, 131, 136, 255] });
 // every theme: the shift-point red, used by "hot" (the gear and SHIFT at the shift point, the rev bar past it)
 Object.keys(THEMES).forEach((k) => { THEMES[k].hot = [255, 42, 42, 255]; });
 

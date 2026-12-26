@@ -8,10 +8,11 @@ An M-style instrument cluster for a 2020 BMW 330e (iDrive 7), made from bimmer-l
 
 - **Left:** speed (0-260 km/h).
 - **Light by the speed needle:** blue while the engine is off, red while it runs.
+- **Dash beside the speed and the gear:** blue in Hybrid and Electric, red in Sport, else silver.
 - **Middle:** the phone's map (Maps on cluster), black without one. The driver camera's spot above it stays clear.
 - **Right:** revs (0-7000), gear and drive mode.
-- **Corner dials with their figures:** battery over petrol on the left, water over oil on the right. Battery and petrol turn red when low; water and oil are blue when cold and red when hot.
-- **Bottom:** clock, range (the car's own figure), outside temperature.
+- **Corner dials with their figures:** battery (left) and oil (right) in the top corners, petrol and water in the lower ones. The battery's is green while it is being charged. Their rims are red where petrol or charge runs low and where water or oil is too hot, blue where it is cold.
+- **Bottom, as BMW has it:** range (the car's own figure) and clock on the left, outside temperature on the right.
 
 `--` means the car isn't sending that value now. The app only reads from the car.
 

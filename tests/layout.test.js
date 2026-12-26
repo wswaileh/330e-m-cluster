@@ -50,14 +50,45 @@ texts.forEach((w) => assert(Array.isArray(T[w.color || 'fg']), w.id + ' colour '
 // one range, the car's own figure at the bottom as on BMW's cluster; no battery power or temperature
 assert.strictEqual(used.split('{{range}}').length, 2);
 assert(!/evRange|fuelRange|totalRange|rangeNote|hvKw|hvTemp|kwOut|kwIn/.test(used));
+// one mapping: every scale number stands at its own value's place on the contour, towards the needle's focus
+{
+    const m = by('mview'), len = (i) => (m.arcs[i][2] ? Math.abs(m.arcs[i][2] * m.arcs[i][3]) : Math.hypot(m.path[i + 1][0] - m.path[i][0], m.path[i + 1][1] - m.path[i][1]));
+    const at = (s) => {
+        let i = 0; while (i < m.arcs.length - 1 && s > len(i)) s -= len(i++);
+        const g = m.arcs[i], a = m.path[i], b = m.path[i + 1], k = s / len(i);
+        if (!g[2]) return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, -(b[1] - a[1]) / len(i), (b[0] - a[0]) / len(i)];
+        const th = Math.atan2(a[1] - g[1], a[0] - g[0]) + g[3] * k, d = Math.sign(g[3]);
+        return [g[0] + g[2] * Math.cos(th), g[1] + g[2] * Math.sin(th), -Math.cos(th) * d, -Math.sin(th) * d];
+    };
+    assert.strictEqual(m.path.length, m.arcs.length + 1);
+    [['spd_km', 260, false], ['spd_us', 200, false], ['rpm', 7, true]].forEach((r) => texts.filter((w) => w.id.indexOf(r[0]) === 0 && /\d$/.test(w.id)).forEach((w) => {
+        const p = at(m.scale[0] + (m.scale[1] - m.scale[0]) * Number(w.text) / r[1]);
+        const cx = w.x + w.w / 2, dx = (r[2] ? 1920 - cx : cx) - p[0], dy = w.y + w.h / 2 - p[1];
+        // inside the rail's marks, and between the normal at its mark and the line to the focus (the needle's), never beyond
+        const fx = m.focus[0] - p[0], fy = m.focus[1] - p[1], tang = (x, y) => (y * p[2] - x * p[3]) / (x * p[2] + y * p[3]), t = tang(dx, dy), T = tang(fx, fy);
+        assert(dx * p[2] + dy * p[3] > 36, w.id + ' on its mark');
+        assert(t >= Math.min(0, T) - 0.05 && t <= Math.max(0, T) + 0.05, w.id + ' beside its mark ' + t + ' ' + T);
+    }));
+}
 // one icon family, numbers in the M-like face, words in the plain one
 assert(!W.some((w) => w.type === 'icon'), 'no hand-drawn icons');
-assert.deepStrictEqual(['dial_b_icon', 'dial_f_icon', 'dial_w_icon', 'dial_o_icon'].map((i) => by(i).text), ['b', 'g', 't', 'o']);
-texts.forEach((w) => assert(/^(icons|icons_l|n_big|n_scale|n_small|w_label|w_unit)$/.test(w.font), w.id + ' font ' + w.font));
+assert.deepStrictEqual(['dial_b_icon', 'dial_f_icon', 'dial_w_icon', 'dial_o_icon', 'range_icon'].map((i) => by(i).text), ['b', 'g', 't', 'o', 'g']);
+texts.forEach((w) => assert(/^(icons|icons_l|n_big|n_scale|n_small|w_label|w_unit|w_strip)$/.test(w.font), w.id + ' font ' + w.font));
 ['speed', 'gear'].forEach((i) => assert.strictEqual(by(i).font, 'n_big'));
 assert.strictEqual(texts.filter((w) => w.text === '{{coolant}}°' || w.text === '{{oil}}°').length, 2, 'water and oil in figures');
 assert(!texts.some((w) => /BATT|WATER|FUEL/.test(w.text)), 'logos, not words');
 assert.deepStrictEqual(texts.filter((w) => w.y > 660 && /\{\{(?!u:|ampm)/.test(w.text)).map((w) => w.text), ['{{time}}', '{{range}}', '{{ambient}}']);
-assert.strictEqual(by('mview').dialTop.length, 2);
+// battery and oil in the top corners: their arcs and figures between the hood's edge and the contour, clear of both
+{
+    const m = by('mview'), T = m.dialTop, r = m.dial[2];
+    assert.strictEqual(T.length, 4);
+    for (let i = 0; i <= 20; i++) {
+        const a = (T[2] + T[3] * i / 20) * Math.PI / 180, x = T[0] - r * Math.cos(a), y = T[1] - r * Math.sin(a);
+        assert(y > visible.hoodY(x) + 10 && y > visible.hoodY(1920 - x) + 10, 'under the hood at ' + x + ',' + y);
+    }
+    ['dial_b', 'dial_b_icon'].forEach((k) => { const w = by(k), o = by(k.replace('_b', '_o')); assert.strictEqual(o.x, 1920 - w.x - w.w); assert.strictEqual(o.y, w.y); });
+    ['dial_b', 'dial_o', 'dial_b_icon', 'dial_o_icon'].forEach((k) => { const w = by(k); [w.x, w.x + w.w].forEach((x) => assert(w.y > visible.hoodY(x), k + ' under the hood')); });
+    assert(by('dial_b').y < by('dial_f').y && by('dial_o').y < by('dial_w').y);
+}
 console.log('layout: ok');
 process.exit(0);
