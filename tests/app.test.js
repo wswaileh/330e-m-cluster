@@ -23,6 +23,8 @@ assert.strictEqual(set('tankLitres').default, 40);
 assert.strictEqual(set('rangeMeaning').default, 'unknown');
 assert.strictEqual(set('timeZone').default, 10013);
 assert.strictEqual(set('clock').default, '24h');
+assert.strictEqual(set('demo').default, 'off');
+assert(/tabs: \['look', 'map', 'alerts', 'settings'\]/.test(fs.readFileSync(path.join(dir, 'main.js'), 'utf8')), 'only the tabs this cluster uses');
 app.shared.forEach((f) => assert(fs.existsSync(path.join(root, 'shared', f)), f));
 assert.deepStrictEqual(fs.readdirSync(path.join(root, 'apps')), ['m330e_cluster']);
 

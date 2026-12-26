@@ -142,6 +142,12 @@ class Page {
     }
 
     /** the key a tap on a theme sets: the drive mode's own while it changes with the drive mode */
+    /** A theme card pressed. Off is off in every drive mode: it is how BMW's own cluster is brought back. */
+    pickLook(v) {
+        if (v !== 'off') return this.chooseLayout(this.lookKey(), v);
+        this.set('byMode', false);
+        this.chooseLayout('hudLayout', 'off');
+    }
     lookKey() {
         const k = this.nowKey();
         return this.get('byMode') === true && k ? k : 'hudLayout';
@@ -263,7 +269,7 @@ class Page {
             this.picture(cv, v, 'small', x + (gw - iw) / 2, yy + 8, iw, ih);
             cv.text(this.layoutName(v), x + 12, yy + gh - 10, 16, '#ffffff', { font: 'bold', literal: true });
             cv.text(this.tag(v), x + gw - 12, yy + gh - 10, 13, C.dim, { align: 'right', literal: true });
-            cv.target(x, yy, gw, gh, () => this.chooseLayout(this.lookKey(), v), 'look:' + v, 16);
+            cv.target(x, yy, gw, gh, () => this.pickLook(v), 'look:' + v, 16);
         });
     }
 
@@ -296,11 +302,11 @@ class Page {
             cv.text(this.tag(v), x + cw - 12, ty, 12, C.dim, { align: 'right', literal: true });
             if (v === 'off') {
                 // the off switch: BMW's own HUD in every drive mode
-                cv.target(x, y, cw, ch, () => { this.set('byMode', false); this.chooseLayout('hudLayout', 'off'); }, 'look:off', 16);
+                cv.target(x, y, cw, ch, () => this.pickLook('off'), 'look:off', 16);
                 cv.text(sel ? 'HUD is off' : 'Tap to turn the HUD off', x + 12, ty + 30, 14, sel ? C.blueHi : C.dim, { literal: true });
                 return;
             }
-            cv.target(x, y, cw, ih + 20, () => this.chooseLayout(this.lookKey(), v), 'look:' + v, 16);
+            cv.target(x, y, cw, ih + 20, () => this.pickLook(v), 'look:' + v, 16);
             let cx = x + 12;
             MODES.forEach((m) => {
                 const lit = this.get(m[0]) === v;

@@ -61,10 +61,12 @@ assert(!c.p.st.learn, 'no rpm signal, nothing learned');
 c = car(); c.p.rpm(0); c.p.soc(60); c.drive(300, 50, 60, 70);
 assert(!c.p.st.learn || c.p.evKm(60) === null, 'a rising charge gives no range');
 
-['{"learn":', '[]', 'null', '{"learn":{"km":"x"}}'].forEach((s) => {
+['{"learn":', '[]', 'null', '{"learn":{"km":"x"}}', '{"learn":5}', '{"drive":{"v1":5},"learn":{"km":1,"pct":1}}'].forEach((s) => {
     const f = path.join(dir, 'bad' + (n++) + '.json');
     fs.writeFileSync(f, s);
-    assert.strictEqual(car(f).p.evKm(64), null, 'damaged file ' + s);
+    const d = car(f);
+    assert.strictEqual(d.p.evKm(64), null, 'damaged file ' + s);
+    d.drive(720, 50, 60, 40); assert(d.p.evKm(48) > 15, 'learns again after ' + s);
 });
 const ro = car(path.join(dir, 'no', 'such', 'dir.json')); ro.p.save();   // must not throw
 console.log('phev_range: ok');

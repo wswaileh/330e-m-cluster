@@ -101,6 +101,11 @@ class GearGuess {
     }
 }
 
+// 330e addition: how long a value counts as current. These are re-read every 1-2 s (the app's "$pollMs"), so older means
+// the car has gone quiet; gear and stage come on change only and last as long as their provider is there
+const MAX_AGE_MS = { rpm: 5000, speed: 5000, oil: 15000, coolant: 15000 };
+const GEARBOX = 'de.bmw.infrastructure.VehicleInformation';
+
 class Car {
     constructor(ctx, groups, extra) {
         this.ctx = ctx; this.log = ctx.log;
@@ -115,7 +120,10 @@ class Car {
             return raw * c.factor + (c.offset || 0);
         };
         const put = (k, v, tick) => {
-            if (v === null || v === undefined || (typeof v === 'number' && !isFinite(v))) return;
+            if (v === null || v === undefined || (typeof v === 'number' && !isFinite(v))) {
+                if (k in MAX_AGE_MS) delete this.live[k];       // the car says it has no value: not the last one
+                return;
+            }
             this.live[k] = v; this.lastCar = this.at[k] = Date.now();
             // learned gear while driving; nothing at a standstill - the guess can't tell P, N or D
             // there, and "N" shown in park or in D was wrong
@@ -182,6 +190,9 @@ class Car {
         }, 50);
     }
 
+    /** Is the interface's provider there now (what it sent on change still holds)? */
+    provides(iface) { return this.subs.some((s) => s.iface === iface && s.available); }
+
     /** Has the car answered: a value arrived, or a signal's provider is available. */
     carPresent() { return this.lastCar > 0 || this.subs.some((s) => s.available); }
 
@@ -197,7 +208,12 @@ class Car {
     data() {
         const src = this.demoActive ? this.simData : this.live;
         const d = Object.assign({}, src, { demo: this.demoActive });
-        if (d.gear === undefined && !this.demoActive) { d.gear = this.guessed; d.gearGuessed = true; }
+        if (!this.demoActive) {
+            const now = Date.now();
+            Object.keys(MAX_AGE_MS).forEach((k) => { if (now - this.at[k] > MAX_AGE_MS[k]) delete d[k]; });
+            if (!this.provides(GEARBOX)) { delete d.gear; delete d.stage; delete d.program; }
+        }
+        if (d.gear === undefined && !this.demoActive && d.rpm !== undefined && d.speed !== undefined) { d.gear = this.guessed; d.gearGuessed = true; }
         return d;
     }
 

@@ -48,7 +48,7 @@ class PhevRange {
         try { s = fs.readFileSync(this.file, 'utf8'); } catch (e) { return {}; }
         try {
             const st = JSON.parse(s);
-            if (st && typeof st === 'object' && sound(st)) return st;
+            if (st && !isNum(st) && sound(st) && Object.keys(st).every((k) => !isNum(st[k]))) return st;
         } catch (e) { /* below */ }
         this.log.warn('electric range: ' + this.file + ' is damaged, learning starts again');
         return {};
@@ -82,7 +82,10 @@ class PhevRange {
         if (now - g.t < STRETCH_MS) return;
         // near the reserve the car manages the charge itself: nothing to learn there
         if (!g.engine && Math.min(g.soc, pct) > RESERVE + 1) {
-            this.model.learn(g.soc - pct, (now - g.t) / 3600000, g.km, this.tC, KWH_PER_PCT, true, 0);
+            try { this.model.learn(g.soc - pct, (now - g.t) / 3600000, g.km, this.tC, KWH_PER_PCT, true, 0); } catch (e) {
+                this.log.warn('electric range: the saved learning is damaged, it starts again (' + (e && e.message || e) + ')');
+                this.st = {}; this.model = new RangeModel(this.st);
+            }
         }
         this._begin(pct);
         if (now - this.savedAt >= SAVE_MS) this.save();

@@ -1497,7 +1497,8 @@ void main() {
     }
     float total = u_scale.w, s0 = u_scale.x, s1 = u_scale.y;
     float v = right ? u_rpm : u_speed;
-    float sv = mix(s0, s1, v);
+    float known = step(0.0, v);          // no value (below 0): no light and no needle
+    float sv = mix(s0, s1, max(v, 0.0));
     float f = (s - s0) / (s1 - s0);
 
     vec3 hue = right ? RED : mix(RED, EV, u_ev);
@@ -1518,13 +1519,13 @@ void main() {
     if (best < 140.0) {
         // from 0 up to the value the band inside the line is lit silver, falling off inwards
         if (s >= s0 && s <= sv && sd > 0.0 && sd < 87.0) {
-            c = put(c, SILVER, (0.04 + 0.28 * exp(-(sv - s) / 420.0)) * pow(1.0 - sd / 87.0, 1.9));
+            c = put(c, SILVER, known * (0.04 + 0.28 * exp(-(sv - s) / 420.0)) * pow(1.0 - sd / 87.0, 1.9));
         }
         // the colour only round the needle, trailing back along the band
         if (sd > 0.0 && sd < 106.0) {
             float u = s - sv;
             float k = (u > 0.0 ? exp(-u / 12.0) : exp(u / 85.0)) * clamp(1.0 - (s0 - s) / 70.0, 0.0, 1.0);
-            c = put(c, hue, 0.82 * k * pow(1.0 - sd / 106.0, 1.25));
+            c = put(c, hue, known * 0.82 * k * pow(1.0 - sd / 106.0, 1.25));
         }
         // the line, fading out at both ends
         float ends = smoothstep(0.0, 60.0, s) * smoothstep(0.0, 40.0, total - s);
@@ -1544,7 +1545,7 @@ void main() {
             c = put(c, f >= u_redFrom ? RED : vec3(1.0, 0.82, 0.1), cov(abs(sd + 11.0) - 3.0) * gap);
         }
         // the needle across the line, a white core in it
-        float reach = cov(-10.0 - sd) * cov(sd - 46.0);
+        float reach = known * cov(-10.0 - sd) * cov(sd - 46.0);
         c = put(c, hue * 1.08, cov(abs(s - sv) - 3.0) * reach);
         c = put(c, vec3(1.0), cov(abs(s - sv) - 0.9) * reach * 0.75);
     }

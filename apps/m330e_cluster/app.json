@@ -1087,19 +1087,15 @@
       "key": "demo",
       "label": "Demo data",
       "type": "choice",
-      "default": "auto",
+      "default": "off",
       "options": [
-        [
-          "auto",
-          "Auto (until the car sends data)"
-        ],
-        [
-          "on",
-          "On"
-        ],
         [
           "off",
           "Off"
+        ],
+        [
+          "on",
+          "On (made-up data, marked DEMO)"
         ]
       ]
     }

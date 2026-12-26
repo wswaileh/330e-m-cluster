@@ -352,6 +352,8 @@ const PHEV_TICK_MS = 1000;         // speed and revs into the learned electric r
 const KW_EVERY_MS = 400;           // hybrid battery power, while a readout shows it
 const HV_TEMP_STALE_MS = 30 * 60000;   // the battery's temperature comes on change only
 const SIGNAL_FRESH_MS = 5000;
+const PARKED_MS = 180000;          // a car that never sends its state: units are asked this long after it last moved or ran
+const KOMBI = 'de.bmw.infotainment.KombiIF', ENVIRONMENT = 'de.bmw.infrastructure.EnvironmentalInformation';
 /** The first value of `key` anywhere in a signal's value (it arrives plain, wrapped or as a list). */
 function findKey(v, key) {
     if (!v || typeof v !== 'object') return undefined;
@@ -764,6 +766,7 @@ class HudApp {
             'de.bmw.infotainment.vehicle.Vehicle2': { $pollMs: 1000 },
             // the hybrid battery's temperature: raw - 50 (eDrive's scale, checked on an X5 45e), 255 = none
             'de.bmw.infotainment.drivingexcitement.Efficiencytainment2': {
+                $pollMs: 30000,
                 statusBatteryTemperature: (v) => {
                     const raw = findKey(v, 'actualValueTemperatureHighVoltageStorage'), c = isNum(raw) && raw !== 255 ? raw - 50 : null;
                     this.hvTemp = c !== null && c > -30 && c < 70 ? c : null; this.hvTempAt = Date.now();
@@ -1078,6 +1081,7 @@ class HudApp {
         } catch (e) { this.log.info('engine unit boost off: ' + (e && e.message || e)); return; }
         this.dmeTimer = setInterval(() => this._guard('engine unit boost', () => {
             const now = Date.now();
+            if (!this._mayAsk()) return;
             const wantBoost = hasBoost && this.needsBoost && now - this.boostFesAt >= FRESH_MS;
             const wantIntake = hasIntake && this.needsIntake && now - intakeAsk >= 2000;   // a temperature: every 2 s is plenty
             const wantHv = this.needsHv && now - hvAsk >= (hvMiss >= 3 ? HV_RETRY_MS : HV_EVERY_MS);
@@ -1757,10 +1761,10 @@ class HudApp {
             const demo = this.car.data().demo;
             if (name === 'fuel') {
                 if (isNum(this.fuelObd) && Date.now() - this.fuelObdAt < FUEL_STALE_MS) return this.fuelObd / 100;
-                return isNum(this.fuelL) ? Math.min(1, this.fuelL / this._tankLitres()) : demo ? 0.62 : null;
+                return isNum(this.fuelL) && this.car.provides(KOMBI) ? Math.min(1, this.fuelL / this._tankLitres()) : demo ? 0.62 : null;
             }
-            if (name === 'range') return isNum(this.rangeKm) ? this.rangeKm : demo ? 368 : null;
-            return isNum(this.ambient) ? this.ambient : demo ? 24 : null;
+            if (name === 'range') return isNum(this.rangeKm) && this.car.provides(KOMBI) ? this.rangeKm : demo ? 368 : null;
+            return isNum(this.ambient) && this.car.provides(ENVIRONMENT) ? this.ambient : demo ? 24 : null;
         }
         if (name === 'torquePct' || name === 'powerPct') {
             // the car's own sport display % while it sends one, else from the crank torque and app.json
@@ -1815,21 +1819,33 @@ class HudApp {
         if (isNum(d.speed) && now - at.speed < SIGNAL_FRESH_MS) this.phev.speed(d.speed);
     }
 
+    /** May control units be asked now? Not once the car is off or left, so they can sleep (the switch-off guard's state);
+     *  a car that never says: until PARKED_MS after it last moved or ran its engine. */
+    _mayAsk() {
+        if (this.vstate.drop()) return false;
+        const d = this.car.data(), now = Date.now();
+        if (!this.inUseAt || d.speed > 3 || d.rpm > 300) this.inUseAt = now;
+        return isNum(this.vstate.state) || now - this.inUseAt < PARKED_MS;
+    }
+
+    /** Is anything on screen made up (the demo show, or the Demo data setting)? Then the DEMO tag stands by it. */
+    _demoShown() { return !!((this.demo && this.demo.playing()) || this.car.data().demo); }
+
     /** The ends of the M view's scales. */
     _mviewMax() {
         const m = this.config.mview || {}, us = this.setting('units') === 'us';
         return { speed: us ? MVIEW_SPEED.us : m.metricMax || MVIEW_SPEED.metric, rpm: m.rpmMax || MVIEW_RPM };
     }
 
-    /** What the M view's needles and small dials show: [speed, revs, fuel, oil, hybrid battery, water], each 0..1; a dial
-     *  without a value is -1 and stays empty, so nothing missing reads as empty or cold. Last: 1 while the engine is off
+    /** What the M view's needles and small dials show: [speed, revs, fuel, oil, hybrid battery, water], each 0..1; one
+     *  without a value is -1 and shows no needle or fill, so nothing missing reads as empty or cold. Last: 1 while the engine is off
      *  (the speed's light is blue then, else red). */
     _mviewVals() {
         const us = this.setting('units') === 'us', max = this._mviewMax();
         const sp = this._raw('speed'), rpm = this._raw('rpm'), fuel = this._raw('fuel'), oil = this._raw('oil');
         const q = (v) => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000;
         const dial = (v, lo, hi) => (isNum(v) ? q((v - lo) / (hi - lo)) : -1);
-        return [q(isNum(sp) ? (us ? sp * 0.621371 : sp) / max.speed : 0), q(isNum(rpm) ? rpm / max.rpm : 0),
+        return [dial(us && isNum(sp) ? sp * 0.621371 : sp, 0, max.speed), dial(rpm, 0, max.rpm),
             dial(fuel, 0, 1), dial(oil, 50, 150), dial(this._raw('hvSoc'), 0, 100), dial(this._raw('coolant'), 50, 130), isNum(rpm) && rpm < 300 ? 1 : 0];
     }
 
@@ -2804,7 +2820,7 @@ class HudApp {
             this._blitDiff(x, buf);
         } else if (w.type === 'badge') {
             if (!force && now - x.lastPaint < TEXT_MS) return;
-            const s = (w.navHide && this.navShown) || (w.tone === 'demo' && !(this.demo && this.demo.playing())) ? '' : this._resolve(w.text);
+            const s = (w.navHide && this.navShown) || (w.tone === 'demo' && !this._demoShown()) ? '' : this._resolve(w.text);
             let tone = VERDICT.COLD, fresh = false;
             if (w.tone === 'demo') { tone = DEMO_AMBER; fresh = true; }  // the demo show's DEMO tag
             if (w.tone === 'verdict' && this.score.last) {

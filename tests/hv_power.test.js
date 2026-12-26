@@ -15,11 +15,13 @@ function rig(vals) {
     assert.strictEqual(r.p.kw(), null);
     await r.p.poll();
     assert.strictEqual(r.p.kw(), 21);
-    r.vals.DD69 = 40; await r.p.poll();
+    let one = r.asked; r.vals.DD69 = 40; await r.p.poll();
+    assert.strictEqual(r.asked, one + 1, 'the voltage is not asked again at once');
     assert.strictEqual(r.p.kw(), -14, 'charging');
     r.t += 2999; assert.strictEqual(r.p.kw(), -14);
     r.t += 1; assert.strictEqual(r.p.kw(), null, 'stale');
 
+    r = rig({ DD68: 350, DD69: -60 }); await r.p.poll(); one = r.asked; r.t += 5000; await r.p.poll(); assert(r.asked > one + 1, 'the voltage again after 5 s');
     r = rig({ DD69: -60 }); await r.p.poll(); assert.strictEqual(r.p.kw(), null, 'no voltage');
     r = rig({ DD68: 350 }); await r.p.poll(); assert.strictEqual(r.p.kw(), null, 'no current');
 
