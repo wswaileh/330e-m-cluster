@@ -16,6 +16,8 @@ ARCS = [(105, 44.5), (423, 13.1), (828, 12.3),      # the lower corner, the lowe
         (130, 61.7),                                # the corner on the flank
         (750, 16.1), (365, 27.3)]                   # the upper side, the shoulder
 TOP_X = 742
+# the four small dials: outside the line, their rim GAP px from it, LONG px along it, FROM px up and down from the flank
+GAP, LONG, FROM = 40, 150, 62
 TRACK, EDGE_R = 112, 80        # the track's depth (DEEP in the shader), its inner edge's roundness at the corners
 STEP = [850, 613, 742]         # the step up by the map: its inner end x, y and where it starts down to FOOT
 START_X, END_X = 430, 712      # 0 on the bottom line, the top mark on the last piece
@@ -81,6 +83,19 @@ def main():
     s0, s1 = round(length_at_x(path, arcs, straight[0], START_X), 2), round(length_at_x(path, arcs, straight[-1], END_X), 2)
     m = next(w for w in d['widgets'] if w['id'] == 'mview')
     m.update(path=path, arcs=arcs, scale=[s0, s1], focus=FOCUS, step=STEP, inner=inner_corners(arcs))
+    flank = min((at(path, arcs, k / 4)[0], k / 4) for k in range(int(4 * s1)))[1]
+    m.update(small={'gap': GAP, 'long': LONG, 'top': round(flank + FROM, 2), 'low': round(flank - FROM - LONG, 2)})
+    for old in ('dial', 'dialAng', 'dialTop'): m.pop(old, None)
+    by = {w['id']: w for w in d['widgets']}
+    for top, low in (('b', 'f'), ('o', 'w')):
+        for s, k in ((flank + FROM + LONG + 26, top), (flank - FROM - LONG - 24, low)):       # the icon past the arc's far end
+            x, y, nx, ny = at(path, arcs, s)
+            w = by['dial_%s_icon' % k]
+            cx = x - nx * (GAP - 14)
+            w['x'], w['y'] = round((1920 - cx if top == 'o' else cx) - w['w'] / 2), round(y - ny * (GAP - 14) - w['h'] / 2)
+        for k, up in ((top, -28), (low, 28)):                                                 # the figures beside the flank
+            w, y = by['dial_' + k], at(path, arcs, flank)[1]
+            w['x'], w['y'] = (1920 - 44 if top == 'o' else 44) - w['w'] // 2, round(y + up - w['h'] / 2)
     for w in d['widgets']:
         for name, count in (('spd_us', 10), ('spd_km', 13), ('rpm', 7)):
             k = w['id'][len(name):]

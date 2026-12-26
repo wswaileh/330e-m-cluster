@@ -47,7 +47,7 @@ const all = () => { rpm(2000 * 4); speed(100 * 64); temps(100 + 48, 90 + 48); ge
     // sent on change only: kept while its provider is there, gone with it
     hu.feed('de.bmw.infrastructure.EnvironmentalInformation', 'ExteriorTemperature', { temperatureExterior: 116 });
     hu.feed('de.bmw.infotainment.KombiIF', 'statusRangeTankStatus', { fluidLevelFuelTank: 25, range: 290 });
-    assert.strictEqual(t('gear'), 'D5'); assert.strictEqual(t('ambient'), '+18'); assert.strictEqual(t('range'), '290');
+    assert.strictEqual(t('gear'), 'D5'); assert.strictEqual(t('ambient'), '+18.0'); assert.strictEqual(t('range'), '290');
     Object.keys(hu.subs).forEach((i) => hu.subs[i].forEach((s) => { s.res.available = false; }));
     ['gear', 'ambient', 'range', 'fuelPct'].forEach((k) => assert(/^-*$/.test(t(k)), k + ' ' + t(k)));
 

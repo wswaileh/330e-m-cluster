@@ -5,7 +5,9 @@ An M-style instrument cluster for a **2020 BMW 330e with iDrive 7**, installed t
 ![On petrol](docs/images/330e-petrol.jpg)
 ![Driving electric: the light by the speed turns blue](docs/images/330e-electric.jpg)
 
-> **Not tried in a car yet.** These pictures are from a simulator on a Mac, with made-up values and a drawn map. Do the [parked check](docs/CAR-CHECK.md) before driving with it. If BMW's warnings don't show over it, don't drive with it.
+> **Don't install 0.1.0 to 0.1.2.** On Dec 26 2026 version 0.1.2 made a real 330e's instrument cluster go black and restart as soon as the theme was picked (BMW's own came back by itself). Its drawing was too heavy for the cluster.
+>
+> **0.2.0 has not been in a car yet.** It draws from ready-made pictures, about an eighth of the work and less than any full theme of bimmer-lab's set. It starts switched off, comes up in three checks while parked, and switches itself off for good if the cluster goes dark. It can still make the cluster restart: try it only while parked, and do the [parked check](docs/CAR-CHECK.md) first. If BMW's warnings don't show over it, don't drive with it. The pictures above are from a simulator on a Mac, with made-up values and a drawn map.
 
 ## Install
 

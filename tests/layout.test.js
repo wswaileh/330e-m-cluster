@@ -31,7 +31,7 @@ assert.deepStrictEqual(texts.filter((w) => /^rpm\d$/.test(w.id)).map((w) => w.te
 
 // the longest text each widget can show fits it, in glyphs its font has
 const LONG = { speed: '260', gear: 'D8', mode: 'SPORT INDIVIDUAL', oil: '120', hvSoc: '100', range: '888', fuelPct: '100',
-    coolant: '120', ambient: '+40', time: '12:08', ampmLc: 'pm', 'u:speedLc': 'km/h', 'u:distLc': 'km', 'u:temp': '°C' };
+    coolant: '120', ambient: '+40.5', time: '12:08', ampmLc: 'pm', 'u:speedLc': 'km/h', 'u:distLc': 'km', 'u:temp': '°C' };
 texts.forEach((w) => {
     const s = w.text.replace(/\{\{([^}]+)\}\}/g, (_, t) => (t.indexOf('temp:') === 0 ? '300' : LONG[t] || assert.fail('no sample for ' + t))), g = font(w.font).glyphs;
     const all = [s, w.text.replace(/\{\{[^}]+\}\}/g, '--')];
@@ -72,22 +72,30 @@ assert(!/evRange|fuelRange|totalRange|rangeNote|hvKw|hvTemp|kwOut|kwIn/.test(use
 }
 // one icon family, numbers in the M-like face, words in the plain one
 assert(!W.some((w) => w.type === 'icon'), 'no hand-drawn icons');
-assert.deepStrictEqual(['dial_b_icon', 'dial_f_icon', 'dial_w_icon', 'dial_o_icon', 'range_icon'].map((i) => by(i).text), ['b', 'g', 't', 'o', 'g']);
-texts.forEach((w) => assert(/^(icons|icons_l|n_big|n_scale|n_small|w_label|w_unit|w_strip)$/.test(w.font), w.id + ' font ' + w.font));
+assert.deepStrictEqual(['dial_b_icon', 'dial_f_icon', 'dial_w_icon', 'dial_o_icon', 'range_icon'].map((i) => by(i).text), ['b', 'g', 't', 'o', 'r']);
+texts.forEach((w) => assert(/^(icons|icons_l|icons_r|n_big|n_scale|n_small|w_label|w_unit|w_strip|w_stripu)$/.test(w.font), w.id + ' font ' + w.font));
 ['speed', 'gear'].forEach((i) => assert.strictEqual(by(i).font, 'n_big'));
 assert.strictEqual(texts.filter((w) => w.text === '{{coolant}}°' || w.text === '{{oil}}°').length, 2, 'water and oil in figures');
 assert(!texts.some((w) => /BATT|WATER|FUEL/.test(w.text)), 'logos, not words');
-assert.deepStrictEqual(texts.filter((w) => w.y > 660 && /\{\{(?!u:|ampm)/.test(w.text)).map((w) => w.text), ['{{time}}', '{{range}}', '{{ambient}}']);
-// battery and oil in the top corners: their arcs and figures between the hood's edge and the contour, clear of both
+assert.deepStrictEqual(texts.filter((w) => w.y > 650 && /\{\{(?!u:|ampm)/.test(w.text)).map((w) => w.text), ['{{time}}', '{{range}}', '{{ambient}}']);
+// the four small dials: one shape, the same way from the line and from the flank, mirrored, in sight, figures clear of the line
 {
-    const m = by('mview'), T = m.dialTop, r = m.dial[2];
-    assert.strictEqual(T.length, 4);
-    for (let i = 0; i <= 20; i++) {
-        const a = (T[2] + T[3] * i / 20) * Math.PI / 180, x = T[0] - r * Math.cos(a), y = T[1] - r * Math.sin(a);
-        assert(y > visible.hoodY(x) + 10 && y > visible.hoodY(1920 - x) + 10, 'under the hood at ' + x + ',' + y);
-    }
-    ['dial_b', 'dial_b_icon'].forEach((k) => { const w = by(k), o = by(k.replace('_b', '_o')); assert.strictEqual(o.x, 1920 - w.x - w.w); assert.strictEqual(o.y, w.y); });
-    ['dial_b', 'dial_o', 'dial_b_icon', 'dial_o_icon'].forEach((k) => { const w = by(k); [w.x, w.x + w.w].forEach((x) => assert(w.y > visible.hoodY(x), k + ' under the hood')); });
+    const m = by('mview'), q = m.small, len = m.arcs.map((g, i) => (g[2] ? g[2] * g[3] : Math.hypot(m.path[i + 1][0] - m.path[i][0], m.path[i + 1][1] - m.path[i][1])));
+    const line = (s, out) => {
+        let i = 0; while (s > len[i]) s -= len[i++];
+        const g = m.arcs[i], a = m.path[i], b = m.path[i + 1];
+        if (!g[2]) return [a[0] + (b[0] - a[0]) * s / len[i] + (b[1] - a[1]) / len[i] * out, a[1] + (b[1] - a[1]) * s / len[i] - (b[0] - a[0]) / len[i] * out];
+        const t = Math.atan2(a[1] - g[1], a[0] - g[0]) + g[3] * s / len[i];
+        return [g[0] + (g[2] + out) * Math.cos(t), g[1] + (g[2] + out) * Math.sin(t)];
+    };
+    const total = len.reduce((a, b) => a + b, 0), flank = Array.from({ length: Math.floor(total) }, (_, s) => s).reduce((a, s) => (line(s, 0)[0] < line(a, 0)[0] ? s : a), 0);
+    assert(Math.abs((q.top - flank) - (flank - q.low - q.long)) <= 2, 'as far above the flank as below it');
+    [q.top, q.low].forEach((from) => { for (let i = 0; i <= 20; i++) {
+        const p = line(from + q.long * i / 20, q.gap);
+        assert(p[0] > 4 && p[1] < 650 && p[1] > visible.hoodY(p[0]) + 12 && p[1] > visible.hoodY(1920 - p[0]) + 12, 'out of sight at ' + p);
+    } });
+    ['dial_b', 'dial_f', 'dial_b_icon', 'dial_f_icon'].forEach((k) => { const w = by(k), o = by(k.replace('_b', '_o').replace('_f', '_w')); assert.strictEqual(o.x, 1920 - w.x - w.w); assert.strictEqual(o.y, w.y); });
+    ['dial_b', 'dial_f'].forEach((k) => { const w = by(k), ink = 68; for (let s = 0; s < total; s += 4) { const p = line(s, 8); assert(!(p[1] > w.y - 2 && p[1] < w.y + w.h + 2 && p[0] < w.x + w.w / 2 + ink / 2 && p[0] > 0 && p[0] < 300), k + ' on the line'); } });
     assert(by('dial_b').y < by('dial_f').y && by('dial_o').y < by('dial_w').y);
 }
 console.log('layout: ok');

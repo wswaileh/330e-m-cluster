@@ -1403,14 +1403,13 @@ void main() {
 }
 `;
 
-const MVIEW = `// The M view theme in one cluster-render "effect" layer (GLSL ES 1.00), after the Live Cockpit's M view: black
-// everywhere (opaque), the speed scale on the left and the rev scale on the right (its mirror): a white outer line with
-// rounded corners (u_path, the left one, from its bottom end to its top end), marks inside it, a rail inside
-// the line with the marks, and inside that the metal track, filled from 0 up to the value with a red needle at its end; the
-// needle, the end and the seams of the fill all point at u_focus; red / yellow in the rail from the redline; a fuel dial in the lower left corner and a water temperature dial in the lower right one (its
-// mirror); a line under the speed and under the gear, and the bottom lines towards the middle. The middle is cut
-// see-through for the Waze map while u_hole is set ("mapLive": only u_hole changes, no rebuild). v_uv (0,0) is the
-// top-left. Ported from Asksket's f90 branch of this repo (MIT, issue #15).
+const MVIEW = `// The M view theme in one cluster-render "effect" layer (GLSL ES 1.00): black everywhere (opaque), the speed dial on the
+// left, the rev dial on the right, a small dial in each corner. What stands still is not worked out here: it is looked up in
+// a picture (tools/bake_art.py) of the left dial and, mirrored, the right one, with everything on them that keeps still. Here
+// is only what moves: how far past each needle's line a pixel is (one dot product: its sign lights the metal, its size is
+// the px to the needle). No loop and no trigonometry, on purpose: up to 0.1.2 this shader drew the
+// outline itself, and that restarted a car's instrument cluster. tests/light.test.js holds it to that.
+// The middle is cut see-through for the phone's map while u_hole is set. v_uv (0,0) is the top-left.
 #ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
 #else
@@ -1418,62 +1417,35 @@ precision mediump float;
 #endif
 varying vec2 v_uv;
 uniform vec2 u_size;
-uniform vec2 u_path[9];   // the left scale's line, layer px: the points where its straight pieces and arcs meet
-uniform vec4 u_arc[8];    // piece i (point i to i + 1): arc centre x, y, radius, sweep (radians); radius 0 = straight
-uniform float u_cum[9];   // arc length at each point
-uniform float u_n;         // points used
-uniform vec4 u_scale;      // arc length at 0 and at the top mark, -, the line's whole length
-uniform vec4 u_ticks;      // speed: numbered marks, steps per number; rpm: the same
-uniform float u_speed;     // 0..1
-uniform float u_rpm;       // 0..1
-uniform float u_redFrom;   // 0..1 of the rev scale
-uniform float u_orange;    // 0..1, orange marks from here to the redline
-uniform vec3 u_dial;       // fuel dial: centre x, y, radius (the water dial is its mirror)
-uniform vec4 u_top;        // the dial in the top corner: centre x, y; where it starts and how far it goes, degrees up from the left
-uniform vec2 u_dialAng;    // its angle (degrees, 0 = right, 90 = down) at full and at empty
-uniform float u_fuel;      // 0..1
-uniform float u_oil;       // the top right dial, oil 0..1 (50..150 C); a dial's value below 0: no mark
-uniform float u_batt;      // the top left dial, hybrid battery 0..1
-uniform float u_water;     // the lower right dial, water 0..1 (50..130 C)
-uniform vec4 u_line;       // the line under the speed: from x, to x, y; the bottom line runs on to x
+uniform sampler2D u_dials; // two across: speed unlit, lit; revs unlit, lit; then at half size the needle's glow, its strip, the redline, the small dials' ends
+uniform vec2 u_part;       // the size of a dial's part
+uniform vec2 u_sheet;      // of the whole picture
+uniform vec4 u_speed;      // each value's needle: xy across it, towards higher values, z: dot(xy, a point on it), layer px (left side); w: its colour (0: no value)
+uniform vec4 u_rpm;
+uniform vec4 u_batt;
+uniform vec4 u_fuel;
+uniform vec4 u_oil;
+uniform vec4 u_water;
+uniform vec3 u_yellow;     // where the rev scale turns yellow and red, such lines too
+uniform vec3 u_red;
+uniform vec3 u_top;        // beyond these lines (and above / below the flank) are the small dials, outside the outline
+uniform vec3 u_low;
+uniform float u_bright;    // 1, less at night
+uniform float u_accent;    // the colour of the dash at the outer end of the bars
+uniform vec3 u_line;       // the line under the speed: from x, to x, y
 uniform vec4 u_hole;       // the map window x, y, w, h (w 0 = none)
-uniform vec4 u_panel;      // the dark panel's inner edge: its top point x, y and its point at the middle x, y
-uniform vec4 u_panelB;     // its bottom point x, y; z: how far inside the line the panel starts (0 = no panel)
-uniform float u_feather;   // the map window (six-sided, inside u_hole) fades out over this many px
-uniform float u_ev;        // 1: driving electric, the speed's light is blue
-uniform vec2 u_stripe;     // M's three stripes: top left x, y
-uniform vec3 u_step;       // the step up by the map: its inner end x, y and the x where it starts down to u_path[0]
-uniform vec4 u_inner[2];   // the round inner corners of the track: centre x, y, facing direction / cos of half the turn
-uniform vec2 u_focus;      // where the needle and the seams point, layer px (left side)
-uniform float u_regen;     // 1: the hybrid battery is being charged, its dial is green
-uniform float u_accent;    // the dash at the outer end of the bars: 0 silver, 1 blue (hybrid, electric), 2 red (Sport)
+uniform float u_feather;   // it fades out over this many px
 
-const vec3 WHITE = vec3(0.96, 0.96, 0.96);
-const vec3 SILVER = vec3(0.784, 0.804, 0.824);
-const vec3 STEEL = vec3(0.52, 0.545, 0.575);
 const vec3 RED = vec3(0.89, 0.1, 0.11);
 const vec3 BLUE = vec3(0.21, 0.61, 0.9);
-const vec3 AMBER = vec3(0.96, 0.725, 0.26);
-const vec3 GREEN = vec3(0.27, 0.72, 0.42);
-const float RAIL = 20.0;   // px from the line in to the fill's own white line
-const float EDGE_R = 80.0; // the roundness of the track's inner edge at the corners
-const float DEEP = 112.0;  // and to the end of the track, where the panel starts
 
 float cov(float d) { return clamp(0.5 - d, 0.0, 1.0); }
-vec3 put(vec3 c, vec3 col, float a) { return mix(c, col, clamp(a, 0.0, 1.0)); }
-float seg(vec2 p, vec2 a, vec2 b) {
-    vec2 ba = b - a, pa = p - a;
-    return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0));
-}
-float cross2(vec2 a, vec2 b) { return a.x * b.y - a.y * b.x; }
-// a small dial inside its rim, like the big ones: a metal fill from its low end (f 0) up to the value v and a needle in
-// its colour there (v below 0: neither); d: px inwards from the rim, l: the arc's length in px
-vec3 body(vec3 c, float f, float v, float d, float l, vec3 col) {
-    if (v < 0.0 || d < 0.0) return c;
-    float in_ = cov((f - v) * l) * step(0.0, f), x = clamp((d - 6.0) / 26.0, 0.0, 1.0);
-    c = put(c, SILVER, in_ * cov(6.0 - d) * 0.62 * pow(1.0 - x, 1.4));
-    c = put(c, WHITE, in_ * cov(abs(d - 6.0) - 0.8) * 0.8);
-    return put(c, col, cov(abs(f - v) * l - 2.2) * cov(4.0 - d) * cov(d - 26.0) * (1.0 - 0.5 * x));
+float full(vec2 q, float col, float row) { return texture2D(u_dials, (q + vec2(col, row) * u_part) / u_sheet).r; }
+float soft(vec2 q, float col) { return texture2D(u_dials, (q * 0.5 + vec2(col * 0.5, 2.0) * u_part) / u_sheet).r; }
+float past(vec3 l, vec2 q) { return dot(l.xy, q) - l.z; }
+// 1 silver, 2 blue, 3 red, 4 amber, 5 green, 6 steel (a needle at rest)
+vec3 colour(float n) {
+    return n < 1.5 ? vec3(0.8, 0.82, 0.84) : n < 2.5 ? BLUE : n < 3.5 ? RED : n < 4.5 ? vec3(0.96, 0.725, 0.26) : n < 5.5 ? vec3(0.27, 0.72, 0.42) : vec3(0.24, 0.25, 0.26);
 }
 
 void main() {
@@ -1482,212 +1454,47 @@ void main() {
     vec2 q = right ? vec2(u_size.x - p.x, p.y) : p;
     vec3 c = vec3(0.0);
 
-    // the nearest point of the line: its arc length s and the signed distance sd (+ inside the scale); the corners
-    // are true arcs, so the curve stays round
-    float best = 1e6, s = 0.0, sd = 0.0;
-    for (int i = 0; i < 8; i++) {
-        if (float(i) >= u_n - 1.0) break;
-        vec2 a = u_path[i], b = u_path[i + 1];
-        vec4 ar = u_arc[i];
-        vec2 n, t;
-        float along;
-        if (ar.z > 0.5) {
-            vec2 ca = a - ar.xy, cq = q - ar.xy;
-            float rel = atan(ca.x * cq.y - ca.y * cq.x, dot(ca, cq));     // q's angle from a's, signed
-            float h = clamp(rel / ar.w, 0.0, 1.0);
-            float ang = atan(ca.y, ca.x) + ar.w * h;
-            vec2 u = vec2(cos(ang), sin(ang));
-            n = ar.xy + u * ar.z;
-            t = vec2(-u.y, u.x) * sign(ar.w);
-            along = abs(ar.w) * ar.z * h;
-        } else {
-            vec2 ba = b - a;
-            float L = max(length(ba), 0.001);
-            float h = clamp(dot(q - a, ba) / (L * L), 0.0, 1.0);
-            n = a + ba * h; t = ba / L; along = h * L;
+    if (q.x < u_part.x && q.y < u_part.y) {
+        vec2 at = min(q, u_part - 1.5);
+        float row = right ? 1.0 : 0.0, look = full(at, 0.0, row);
+        bool top = q.y < 262.0 && past(u_top, q) > 0.0, low = q.y > 392.0 && past(u_low, q) > 0.0, small = top || low;
+        vec4 v = top ? (right ? u_oil : u_batt) : low ? (right ? u_water : u_fuel) : right ? u_rpm : u_speed;
+        float d = past(v.xyz, q), known = step(0.5, v.w);        // px past the needle
+        vec3 hue = colour(v.w);
+        c = vec3(look);
+        if (small) {
+            // petrol or charge running low is red; oil or water is blue cold, red hot
+            float end = soft(at, 3.0);
+            if (end > 0.7) c *= right ? RED * 1.2 : vec3(1.0);
+            else if (end > 0.2) c *= right ? BLUE * 1.2 : RED * 1.2;
         }
-        vec2 d = q - n;
-        float dist = length(d);
-        if (dist < best) { best = dist; s = u_cum[i] + along; sd = t.x * d.y - t.y * d.x; }
-    }
-    // and the value a point stands for: the arc length sr where the line from u_focus through it meets the contour;
-    // kr turns a difference in sr into px across that line
-    vec2 fr = q - u_focus;
-    float fl = max(length(fr), 0.001), sr = -1e4, kr = 1.0, sl = 0.0;     // sl: px in from the contour along that line
-    fr /= fl;
-    if (best < 200.0 && sd > 0.0) for (int i = 0; i < 8; i++) {
-        vec2 a = u_path[i], b = u_path[i + 1];
-        vec4 ar = u_arc[i];
-        float along;
-        float hh, ht = -1.0;
-        vec2 tt;
-        if (ar.z > 0.5) {
-            vec2 m = u_focus - ar.xy, ca = a - ar.xy;
-            float mb = dot(m, fr), di = mb * mb - dot(m, m) + ar.z * ar.z;
-            if (di > 0.0) {
-                ht = sqrt(di) - mb;
-                vec2 cp = m + fr * ht;
-                hh = atan(cross2(ca, cp), dot(ca, cp)) / ar.w;
-                tt = vec2(-cp.y, cp.x) / ar.z;
-                along = abs(ar.w) * ar.z * hh;
-            }
-        } else {
-            vec2 ba = b - a;
-            float den = cross2(fr, ba);
-            if (abs(den) > 0.001) {
-                hh = cross2(a - u_focus, fr) / den;
-                ht = cross2(a - u_focus, ba) / den;
-                tt = normalize(ba);
-                along = length(ba) * hh;
-            }
+        // the metal up to the needle; the brighter of the two, so the numbers stay on it
+        c = max(c, vec3(0.985, 0.995, 1.0) * full(at, 1.0, row) * known * cov(d));
+        if (!small) {
+            if (v.w < 5.5) c += hue * known * soft(at, 0.0) * exp(-abs(d) / 38.0);
+            if (right && past(u_yellow, q) > 0.0) c = mix(c, past(u_red, q) > 0.0 ? RED : vec3(0.98, 0.83, 0.1), soft(at, 2.0));
         }
-        if (ht > 0.0 && hh >= -0.003 && hh <= 1.003) { sr = u_cum[i] + along; kr = abs(cross2(fr, tt)) * fl / ht; sl = ht - fl; }
-    }
-    float pd = sd;                      // sd for the panel's edge: round at the corners, where sd's own comes to a point
-    if (sd > 60.0) for (int i = 0; i < 2; i++) {
-        vec2 d = q - u_inner[i].xy;
-        float l = length(d);
-        if (dot(d, u_inner[i].zw) > l) pd = DEEP + EDGE_R - l;
-    }
-    float total = u_scale.w, s0 = u_scale.x, s1 = u_scale.y;
-    float v = right ? u_rpm : u_speed;
-    float known = step(0.0, v);          // no value (below 0): no light and no needle
-    float sv = mix(s0, s1, max(v, 0.0));
-    float f = (s - s0) / (s1 - s0);
-
-    // electric: the speed's light is blue, and the resting rev needle is plain steel
-    vec3 hue = mix(RED, right ? STEEL : BLUE, u_ev);
-    float glow = right ? 1.0 - u_ev : 1.0;
-
-    // the panel inside the numbers, barely lighter than the black, up to the chevron edge that faces the map
-    if (sd > 0.0) {
-        vec2 t = u_panel.xy, m = u_panel.zw, b = u_panelB.xy;
-        float ex, slope;
-        if (q.y < m.y) { float h = (q.y - t.y) / (m.y - t.y); ex = mix(t.x, m.x, h); slope = (m.x - t.x) / (m.y - t.y); }
-        else { float h = (q.y - m.y) / (b.y - m.y); ex = mix(m.x, b.x, h); slope = (b.x - m.x) / (b.y - m.y); }
-        float inner = (ex - q.x) / sqrt(1.0 + slope * slope);
-        float in_ = smoothstep(u_panelB.z - 0.7, u_panelB.z + 0.7, pd) * step(t.y, q.y);
-        float g = clamp((q.x - 180.0) / 470.0 + (q.y - t.y) / 1700.0, 0.0, 1.0);
-        c = put(c, mix(vec3(0.05, 0.052, 0.06), vec3(0.028, 0.03, 0.036), g), clamp(inner + 0.5, 0.0, 1.0) * in_);
-    }
-
-    if (best < 200.0) {
-        vec2 tk = right ? u_ticks.zw : u_ticks.xy;
-        float stp = (s1 - s0) / (tk.x * tk.y);
-        float dv = (sr - sv) * kr;                       // px past the needle, across it
-        float near = exp(-abs(dv) / 38.0) * known * glow * cov((sr - s1) * kr - 4.0);
-        // the metal fill from 0 up to the value: silver at its own white line, falling to black inwards, a seam at each mark
-        float lit = known * cov(dv) * cov((s0 - sr) * kr) * step(0.0, sr);
-        if (sd > RAIL - 2.0 && sd < DEEP + 1.0) {
-            // it reaches less far in along the bottom, where the scale starts
-            float x = clamp((sd - RAIL) / ((DEEP - RAIL) * mix(0.5, 1.0, smoothstep(s0 - 60.0, s0 + 330.0, sr))), 0.0, 1.0);
-            float g = pow(1.0 - x, 1.25);
-            float m = (sr - s0) / stp, e = (m - floor(m + 0.5)) * stp * kr;
-            float seam = cov(abs(e) - 0.6) * step(0.5, m);
-            vec3 metal = vec3(0.63, 0.64, 0.655) * (0.96 + 0.08 * fract(m)) * g;
-            metal = metal * (1.0 - 0.45 * seam) + 0.13 * g * cov(abs(e - 1.6) - 0.6) * step(0.5, m);
-            c = mix(c, metal, lit * cov(RAIL - sd));
-            c = put(c, WHITE, lit * (cov(abs(sd - RAIL) - 1.5) + 0.5 * g * cov(abs((sr - s0) * kr - 1.0) - 0.8)));
-        }
-        // the rail beside the needle and the edge of the panel behind it take its colour; the panel in a fine dot grid
-        c = put(c, hue, near * 0.5 * cov(sd - RAIL + 2.0) * cov(2.0 - sd));
-        if (pd > DEEP - 2.0) {
-            float dots = 1.0 - smoothstep(1.0, 2.2, length(mod(q, 6.0) - 3.0));
-            c = put(c, hue, near * (0.75 * cov(abs(pd - DEEP) - 0.8) + step(DEEP, pd) * exp((DEEP - pd) / 24.0) * (0.34 + 0.4 * dots)));
-        }
-        // the line, a grey hairline outside it; both stop at the top mark
-        float ends = cov(s - s1 - 3.5) * step(q.x, u_path[0].x);
-        c = put(c, SILVER, cov(abs(sd + 6.0) - 0.6) * ends * 0.55);
-        c = put(c, WHITE, cov(abs(sd) - 1.5) * ends);
-        // the marks in the rail: a small open notch at each number, short ones between
-        float k = floor((s - s0) / stp + 0.5), al = abs(s - s0 - k * stp);
-        if (k >= 0.0 && k <= tk.x * tk.y && sd > 0.0) {
-            if (mod(k, tk.y) < 0.5) {
-                float w = 3.8 - sd * 0.1;
-                c = put(c, WHITE, cov(al - w) * cov(sd - 13.0));
-                c = put(c, vec3(0.0), cov(al - w + 2.0) * cov(sd - 10.5));
-            } else c = put(c, WHITE, cov(al - 0.9) * cov(sd - 7.5));
-        }
-        // from each notch a thin light towards its number, where the track is not filled
-        float kk = floor((sr - s0) / (stp * tk.y) + 0.5), lx = clamp((sd - 14.0) / 46.0, 0.0, 1.0);
-        if (kk >= 0.0 && kk <= tk.x && sd > 14.0)
-            c = put(c, SILVER, cov(abs(sr - s0 - kk * stp * tk.y) * kr - mix(1.3, 0.4, lx)) * (1.0 - lx) * 0.75 * (1.0 - lit) * (1.0 - smoothstep(0.62, 0.86, kk / tk.x)));
-        // the end of the rev scale: yellow, then red from the redline, in the rail under the line, open at the marks
-        if (right && f >= u_orange && f <= 1.0)
-            c = put(c, f >= u_redFrom ? RED : vec3(0.98, 0.83, 0.1), cov(abs(sd - 6.0) - 2.6) * cov(6.5 - al));
-        // the needle: a flat bar across the whole track, a little darker on the side of the fill
-        float nx = clamp((sd - 12.0) / (DEEP - 12.0), 0.0, 1.0);
-        float bar = known * cov(abs(dv) - mix(4.8, 3.6, nx)) * cov(13.0 - sd) * cov(pd - DEEP + 1.0) * (1.0 - smoothstep(112.0, 128.0, sl));
-        c = put(c, hue * (dv < -1.5 ? 0.72 : 1.05), bar * (1.0 - 0.25 * nx) * (0.45 + 0.55 * glow));
-    }
-
-    // the lower corner dial: fuel (left) or water temperature (right)
-    vec2 dp = q - u_dial.xy;
-    float r = length(dp);
-    float ang = degrees(atan(dp.y, dp.x));
-    float a0 = u_dialAng.x, a1 = u_dialAng.y;
-    float df = (ang - a1) / (a0 - a1);          // 0 empty / cold .. 1 full / hot
-    float arcLen = radians(abs(a0 - a1)) * u_dial.z;
-    if (df > -0.03 && df < 1.03 && abs(r - u_dial.z) < 40.0) {
-        float inArc = smoothstep(-0.02, 0.0, df) * (1.0 - smoothstep(1.0, 1.02, df));
-        // the rim, red where petrol runs low and water too hot, blue where water is cold
-        c = put(c, right ? (df < 0.15 ? BLUE : df > 0.85 ? RED : SILVER) : (df < 0.12 ? RED : SILVER), cov(abs(r - u_dial.z) - 1.0) * inArc * 0.9);
-        float dv = right ? u_water : u_fuel;
-        // petrol amber, red on reserve; oil blue while cold, red when hot
-        c = body(c, df, dv, u_dial.z - r, arcLen, right ? (dv < 0.15 ? BLUE : dv > 0.85 ? RED : SILVER) : (dv < 0.12 ? RED : AMBER));
-        for (int j = 0; j < 3; j++) {
-            float tf = float(j) * 0.5;
-            c = put(c, SILVER, cov(abs(df - tf) * arcLen - 0.7) * cov(abs(r - u_dial.z + 4.0) - 4.0));
-        }
-    }
-
-    // the dial in the top corner, along the contour's shoulder: hybrid battery (left) or oil temperature (right)
-    {
-        vec2 tp = q - u_top.xy;
-        float tr = length(tp);
-        float tf = (degrees(atan(-tp.y, -tp.x)) - u_top.z) / u_top.w;
-        float tl = radians(u_top.w) * u_dial.z;
-        if (tf > -0.03 && tf < 1.03 && abs(tr - u_dial.z) < 40.0) {
-            c = put(c, right ? (tf < 0.15 ? BLUE : tf > 0.85 ? RED : SILVER) : (tf < 0.12 ? RED : SILVER), cov(abs(tr - u_dial.z) - 1.0) * smoothstep(-0.02, 0.0, tf) * (1.0 - smoothstep(1.0, 1.02, tf)) * 0.8);
-            float tv = right ? u_oil : u_batt;
-            c = body(c, tf, tv, u_dial.z - tr, tl, right ? (tv < 0.15 ? BLUE : tv > 0.85 ? RED : SILVER) : u_regen > 0.5 ? GREEN : (tv < 0.12 ? RED : BLUE));
-            for (int j = 0; j < 3; j++) c = put(c, SILVER, cov(abs(tf - float(j) * 0.5) * tl - 0.7) * cov(abs(tr - u_dial.z + 4.0) - 4.0));
-        }
-    }
-
-    // the step up by the map, on from the bottom line, fading out: the line and its hairline
-    if (q.x > u_path[0].x - 2.0 && q.x < u_step.x && q.y > u_step.y - 4.0) {
-        vec2 e = vec2(u_step.z, u_step.y), h = vec2(0.0, 6.0);
-        float fade = 1.0 - smoothstep(u_step.z + 20.0, u_step.x, q.x);
-        c = put(c, SILVER, cov(min(seg(q - h, u_path[0], e), seg(q - h, e, u_step.xy)) - 0.6) * fade * 0.55);
-        c = put(c, WHITE, cov(min(seg(q, u_path[0], e), seg(q, e, u_step.xy)) - 1.5) * fade);
+        c = mix(c, hue * (!small && d < -1.5 ? 0.72 : 1.05), known * cov(abs(d) - (small ? 2.2 : 4.2)) * soft(at, 1.0));
+        if (!small) c = max(c, vec3(smoothstep(0.55, 0.95, look)));      // the numbers over the needle
+        c *= u_bright;
     }
 
     // the line under the speed and under the gear, and at its outer end a slanted dash with two slivers before it
-    float bx = q.x - u_line.x, by = q.y - u_line.z;
-    if (bx >= 58.0 && q.x <= u_line.y) c = put(c, SILVER, cov(abs(by) - 1.0) * 0.9);
-    if (abs(by) < 5.0 && bx > -8.0 && bx < 64.0) {
-        float bs = bx - by * 1.1;
+    vec2 b = vec2(q.x - u_line.x, abs(q.y - u_line.z));
+    if (b.y < 5.0 && b.x > -8.0 && q.x < u_line.y) {
+        float bs = b.x - (q.y - u_line.z) * 1.1;
         float dash = max(cov(abs(bs - 33.0) - 19.0), max(cov(abs(bs - 9.5) - 1.3), cov(abs(bs - 4.0) - 1.0)));
-        c = put(c, u_accent < 0.5 ? WHITE : u_accent < 1.5 ? BLUE : RED, dash * cov(abs(by) - 3.2));
+        c = mix(c, b.x < 58.0 ? colour(u_accent) : vec3(0.75), b.x < 58.0 ? dash * cov(b.y - 3.2) : cov(b.y - 1.0));
     }
 
-    // M's stripes
-    vec2 st = p - u_stripe;
-    if (st.y >= 0.0 && st.y <= 26.0) {
-        float sx = st.x + st.y * 0.35;
-        for (int j = 0; j < 3; j++) {
-            float a = cov(abs(sx - 16.5 - float(j) * 19.0) - 7.5);
-            c = put(c, j == 0 ? vec3(0.42, 0.75, 0.96) : j == 1 ? vec3(0.18, 0.36, 0.82) : vec3(0.91, 0.13, 0.18), a);
-        }
-    }
     float alpha = 1.0;
     if (u_hole.z > 0.0) {
-        // the map between the two chevrons: widest at the bar's height, its edges fading into the black
+        // the map between the two dials: widest at the line's height, its edges fading into the black
         vec2 f = (p - u_hole.xy) / u_hole.zw;
-        float hw = f.y < 0.55 ? mix(0.7, 1.0, f.y / 0.55) : mix(1.0, 0.76, (f.y - 0.55) / 0.45);
-        float dx = (hw - abs(f.x * 2.0 - 1.0)) * u_hole.z * 0.5, dy = min(f.y, 1.0 - f.y) * u_hole.w;
-        alpha = 1.0 - smoothstep(0.0, u_feather, min(dx * 0.93, dy));
+        float bar = (u_line.z - u_hole.y) / u_hole.w;
+        float hw = 1.0 - 0.3 * (f.y < bar ? 1.0 - f.y / bar : (f.y - bar) / (1.0 - bar));
+        float dx = (hw - abs(f.x * 2.0 - 1.0)) * u_hole.z * 0.465, dy = min(f.y, 1.0 - f.y) * u_hole.w;
+        alpha = 1.0 - smoothstep(0.0, u_feather, min(dx, dy));
     }
     gl_FragColor = vec4(c, alpha);
 }

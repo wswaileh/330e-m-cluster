@@ -177,12 +177,12 @@ function pixelRect(q) {
     const x = Number(q.x), y = Number(q.y), w = Number(q.w), h = Number(q.h);
     if (!l || !l.image || !(w > 0 && h > 0 && x >= 0 && y >= 0 && x + w <= l.iw && y + h <= l.ih)) return null;
     if (l.bpp === 1) {
-        // an R8 asset: the page gets it as RGBA, the byte in R (what a shader's .r reads) and A, grey in G and B
+        // an R8 asset: the page gets it as RGBA, the byte in R (what a shader's .r reads), G and B
         const out = Buffer.alloc(w * h * 4);
         for (let r = 0; r < h; r++) {
             for (let i = 0; i < w; i++) {
                 const v = l.image[(y + r) * l.iw + x + i], o = (r * w + i) * 4;
-                out[o] = v; out[o + 1] = v; out[o + 2] = v; out[o + 3] = v;
+                out[o] = v; out[o + 1] = v; out[o + 2] = v; out[o + 3] = 255;     // (opaque: a canvas would lose dark bytes under a low alpha)
             }
         }
         return out;

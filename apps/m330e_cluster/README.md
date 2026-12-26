@@ -4,7 +4,7 @@ An M-style instrument cluster for a 2020 BMW 330e (iDrive 7), made from bimmer-l
 
 ![On the simulator](../../docs/images/330e-petrol.jpg)
 
-**Only run on the Mac simulator so far. Not yet tried in a car.** Before driving with it, do the [parked check](../../docs/CAR-CHECK.md): BMW's warnings must show over it.
+**Not yet tried in a car since 0.1.2 made a cluster restart** (see the repository's README). It starts switched off, and does not start with the car. The first time you pick it, stay parked: the dials come up alone, then the numbers, then the map, about a minute each. If the cluster goes dark in that time, or within a minute of coming up later, it switches itself off and stays off.
 
 - **Left:** speed (0-260 km/h).
 - **Light by the speed needle:** blue while the engine is off, red while it runs.

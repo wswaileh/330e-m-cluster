@@ -18,11 +18,11 @@ Besides its own code, the app ships with:
    Unmodified copy from https://github.com/robertnisipeanu/idrive-apps (native/cluster-render).
    The MPL text: https://mozilla.org/MPL/2.0/
 
-3. The Barlow typeface (hud.pack, fonts/head and unit): pre-rendered glyphs of Barlow Condensed,
+3. The Barlow typeface (hud.pack, fonts/head, unit and w_strip*): pre-rendered glyphs of Barlow Condensed and Semi Condensed,
    Copyright 2017 The Barlow Project Authors, under the SIL Open Font License 1.1, reproduced below.
 
-4. The Goldman typeface (hud.pack, fonts/n_*): pre-rendered glyphs, slightly thickened, Copyright 2018 The Goldman
-   Project Authors (https://github.com/magictype/goldman), under the SIL Open Font License 1.1 (same text as below).
+4. The numerals and the range sign (hud.pack, fonts/n_*, icons_r) are this project's own drawing (tools/numerals.py), after the look of the figures in a
+   photo of a BMW M3's cluster. BMW's typeface is not in here.
 
 4a. The Archivo typeface (hud.pack, fonts/w_*): pre-rendered glyphs, Copyright 2020 The Archivo Project Authors
    (https://github.com/Omnibus-Type/Archivo), under the SIL Open Font License 1.1 (same text as below).
@@ -47,7 +47,6 @@ Besides its own code, the app ships with:
 
 ----------------------------------------------------------------------------------------------
 Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow)
-Copyright 2018 The Goldman Project Authors (https://github.com/magictype/goldman)
 Copyright 2020 The Archivo Project Authors (https://github.com/Omnibus-Type/Archivo)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.

@@ -2,7 +2,7 @@
   "id": "m330e_cluster",
   "title": "330e M Cluster",
   "description": "An M-style instrument cluster for a BMW 330e: the phone map in the middle, hybrid battery, temperatures and the range",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "vendor": "custom",
   "loggingId": "OAC1",
   "autostart": true,
@@ -35,7 +35,8 @@
     "smart_temps.js",
     "hud_holiday.js",
     "garland.js",
-    "hv_power.js"
+    "hv_power.js",
+    "draw_guard.js"
   ],
   "signals": {
     "de.bmw.infotainment.vehicle.CDS": {
@@ -121,7 +122,7 @@
       "key": "hudLayout",
       "label": "Theme (when not by drive mode)",
       "type": "choice",
-      "default": "m330e",
+      "default": "off",
       "options": [
         [
           "off",
@@ -130,22 +131,16 @@
         [
           "m330e",
           "330e M"
-        ],
-        [
-          "grid",
-          "Calibration grid"
-        ],
-        [
-          "mapcal",
-          "Map calibration"
         ]
-      ]
+      ],
+      "reset": 1
     },
     {
       "key": "byMode",
       "label": "Change with SPORT / COMFORT / ECO PRO",
       "type": "bool",
-      "default": true
+      "default": false,
+      "reset": 1
     },
     {
       "key": "inComfort",
@@ -245,7 +240,8 @@
       "key": "autoStart",
       "label": "Start with the car",
       "type": "bool",
-      "default": true
+      "default": false,
+      "reset": 1
     },
     {
       "key": "mapInTheme",
@@ -799,7 +795,7 @@
       "key": "nightDim",
       "label": "Night colours",
       "type": "choice",
-      "default": "auto",
+      "default": "off",
       "options": [
         [
           "auto",
@@ -809,7 +805,8 @@
           "off",
           "Off"
         ]
-      ]
+      ],
+      "reset": 1
     },
     {
       "key": "badge",

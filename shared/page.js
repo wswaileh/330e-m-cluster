@@ -137,7 +137,8 @@ class Page {
     }
     /** what the Look tab says while the other app has the screen, else null */
     yieldNote() {
-        const scr = this.hud.screen;
+        const scr = this.hud.screen, note = this.hud.guardNote();
+        if (note) return note;
         return scr && scr.yielded ? 'Off · ' + scr.otherName + ' has the screen · pick one to take it back' : null;
     }
 

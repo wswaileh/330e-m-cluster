@@ -27,21 +27,26 @@ APPS = os.path.join(HERE, '..', 'apps')
 UPPER = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
 DIGITS = '0123456789'
 LOWER = 'abcdefghijklmnopqrstuvwxyz'
-# the grids' own fonts, then the cluster's: Goldman (wide, squared: the nearest open face to BMW's M numerals), a
-# little heavier than drawn, for every number and the gear; Archivo, a plain grotesque, for units and words
+# the grids' own fonts, then Archivo, a plain grotesque, for the cluster's units and words, and Barlow for its bottom strip
 M330E_FONTS = [
     ('unit', 'BarlowCondensed-SemiBold.ttf', 34, UPPER + DIGITS + '/°%>·.: -'),
     ('head', 'BarlowCondensed-SemiBold.ttf', 24, UPPER + DIGITS + '/°%>·.: -'),
-    ('n_big', 'Goldman-Regular.ttf', 104, DIGITS + 'PRNDSM-', 2),
-    ('n_scale', 'Goldman-Regular.ttf', 35, DIGITS + 'e', 1.1, None, None, '', False),      # printed numbers only: closely set
-    ('w_strip', 'Archivo[wdth,wght].ttf', 40, DIGITS + '+-:', 0, {'Weight': 580, 'Width': 86}),               # the strip at the bottom, as BMW sets it
-    ('n_small', 'Goldman-Regular.ttf', 21, DIGITS + '-%°', 0.5),
+    ('w_strip', 'BarlowSemiCondensed-SemiBold.ttf', 47, DIGITS + '+-:.', 0.6),       # the strip at the bottom, as BMW sets it
+    ('w_stripu', 'BarlowSemiCondensed-Medium.ttf', 35, 'kmiapCF\u00b0'),               # and its units
     ('w_label', 'Archivo[wdth,wght].ttf', 25, UPPER + ' ', 0, 'Medium'),
     ('w_unit', 'Archivo[wdth,wght].ttf', 24, LOWER + UPPER + DIGITS + '/°. ', 0, 'Medium'),
 ]
 # Tabler icons (outline), as a font of their own: a text widget with one of these letters draws one in its colour
 ICONS = {'b': 'battery-3', 'g': 'gas-station', 't': 'temperature', 'o': 'droplet', 'z': 'bolt'}
 FONTS = {'m330e_cluster': M330E_FONTS}
+# the cluster's own numerals (numerals.py): name, height px, characters, a digit's width, weight of uprights and bars, corner cut
+# (all on a height of 100), px between, tabular
+NUMERALS = [
+    ('n_big', 68, DIGITS + 'PRNDSM-', 116, 33, 19, 9, 17, True),
+    ('n_scale', 25, DIGITS + 'e', 90, 30, 20, 9, 4, False),
+    ('n_small', 18, DIGITS + '-%\u00b0', 78, 26, 19, 9, 3, True),
+    ('icons_r', 32, 'r', 125, 0, 0, 0, 0, False),        # the range's sign: an arrow to a petrol pump
+]
 PAD = 2
 ATLAS_W = 1024
 
@@ -110,6 +115,32 @@ def bake(out, name, file, size, chars, stroke=0, weight=None, subs=None, tuck=''
     print('%-6s %3dpx  cell height %3d  atlas %dx%d  %d glyphs' % (name, size, height, ATLAS_W, atlas_h, len(glyphs)))
 
 
+def bake_numerals(out, name, height, chars, w, v, h, c, gap, tabular, over=8):
+    """numerals.py's polygons, drawn `over` times too big and scaled down; the metrics are bake()'s."""
+    from numerals import glyph
+    k, cell, x, y, glyphs = height * over / 100, height + 2 * PAD, 0, 0, {}
+    atlas = Image.new('L', (ATLAS_W, 3 * cell), 0)
+    tab = round(w * height / 100) + gap
+    for ch in chars:
+        wide, solid, holes = glyph(ch, w, v, h, c)
+        px = math.ceil(wide * height / 100)
+        img = Image.new('L', ((px + 2 * PAD) * over, cell * over), 0)
+        for shapes, fill in ((solid, 255), (holes, 0)):
+            for p in shapes: ImageDraw.Draw(img).polygon([(PAD * over + a * k, PAD * over + b * k) for a, b in p], fill=fill)
+        img = img.resize((px + 2 * PAD, cell), Image.BOX)
+        if x + img.width > ATLAS_W: x, y = 0, y + cell
+        atlas.paste(img, (x, y))
+        even = tabular and ch in DIGITS
+        glyphs[ch] = {'x': x, 'y': y, 'w': img.width, 'h': cell, 'ox': (round((tab - gap - px) / 2) if even else 0) - PAD, 'advance': tab if even else px + gap}
+        x += img.width
+    atlas = atlas.crop((0, 0, ATLAS_W, y + cell))
+    meta = {'source': 'numerals.py', 'size': height, 'cellHeight': cell, 'baseline': cell - PAD, 'glyphs': glyphs,
+            'width': ATLAS_W, 'height': y + cell, 'alpha': base64.b64encode(atlas.tobytes()).decode('ascii')}
+    with open(os.path.join(out, name + '.json'), 'w') as f:
+        json.dump(meta, f, separators=(',', ':'), ensure_ascii=False)
+    print('%-8s %3dpx  cell height %3d  %d numerals' % (name, height, cell, len(glyphs)))
+
+
 def bake_icons(out, name, size, over=8):
     """The 24-unit outline icons (2 units wide, round ends) drawn `over` times too big and scaled down."""
     import xml.etree.ElementTree as ET
@@ -154,5 +185,7 @@ if __name__ == '__main__':
         print(app)
         for spec in FONTS[app]:
             bake(out, *spec)
+        for spec in NUMERALS:
+            bake_numerals(out, *spec)
         bake_icons(out, 'icons', 28)
         bake_icons(out, 'icons_l', 32)

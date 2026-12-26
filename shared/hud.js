@@ -76,13 +76,12 @@
  *   mtach     effect layer; the M rev bar: "side" left|right, "max" rpm, and in target px for the LEFT bar
  *             "y0" (0 rpm), "y8" (max), "ym" (the bend), "xm" (outer edge x at the bend; the right bar gives
  *             its own, mirrored), "kTop" / "kBot" (x per y px above / below the bend), "round", "wBot" / "wTop" / "wBend"
- *   mview     effect layer; the whole M view theme (shaders.js mview, layout made by design/gen_mview.py): "path" (the
- *             left scale's line, target px, at most 32 points, its corners already rounded; the right scale is its
- *             mirror), "scale" [arc length at 0, at the top mark], "dial" [x, y, r] and "dialAng" [full, empty] (the fuel
- *             dial; the oil one is its mirror), "line" [x0, x1, y, bottom line end x]; speed 0..MVIEW_SPEED, revs
+ *   mview     effect layer; the whole M view theme (shaders.js mview): the dials are a picture (hud/art, tools/bake_art.py),
+ *             drawn from "path" / "arcs" (the left scale's line, tools/m330e_scale.py), "scale" [arc length at 0, at the top
+ *             mark], "focus" (where the needles point), "inner", "step", "small" (the four small
+ *             dials: "gap" px outside the line, "long" px along it, from arc length "top" and "low" up) and every text with "baked": true; "line" [x0, x1, y]; speed 0..MVIEW_SPEED, revs
  *             0..MVIEW_RPM; the map window as fill ("hole", "holeWhen"), six-sided, feathered over "holeFeather" px; "mstripe" [x, y] M's stripes;
- *             "panel" [[top x, y], [middle x, y], [bottom x, y], inset]: the dark panel inside the left scale (from
- *             inset px inside the line to that chevron edge; mirrored right) and BMW's red glow by the needle. A layout with "mapLive": true and no widget
+ *             "panel" [[top x, y], [axis x, y]]: the dark panel inside the left scale, up to that chevron edge. A layout with "mapLive": true and no widget
  *             toggled on mapUp opens and closes the window by u_hole alone, without a rebuild
  *   vdash     effect layer; the whole Vector theme (shaders.js vdash, layout made by design/gen_vector.py): "tach" [cx, cy,
  *             inner r, outer r, start deg, sweep deg, segments] (revs 0..VDASH_RPM), "segs" (the bracket lines, at most
@@ -264,6 +263,9 @@ const sensors = require('./sensors');
 const { ClusterRender, DEFAULT_PATH } = require('./cluster_render_client.js');
 const Layouts = require('./layouts');
 const { HvPower } = require('./hv_power');
+const zlib = require('zlib');
+const hudData = require('./hud_data');
+const { DrawGuard, STAGES, AGAIN_MS } = require('./draw_guard');
 const { THEMES, M_STRIPE, LIGHTS, VERDICT, color } = require('./hud_themes');
 const ShiftScore = require('./shift_score');
 const visible = require('./visible');
@@ -520,6 +522,51 @@ function changes(was, now, w, h) {
 function rgba(c) { return [c[0] / 255, c[1] / 255, c[2] / 255, (c[3] === undefined ? 255 : c[3]) / 255]; }
 function isNum(v) { return typeof v === 'number' && isFinite(v); }
 
+/** M view: the point at arc length s of the left scale's line (the layout's "path" / "arcs"), `out` px outside it, and the way along it: [x, y, tx, ty]. */
+function onLine(w, s, out) {
+    for (let i = 0; ; i++) {
+        const g = w.arcs[i], a = w.path[i], b = w.path[i + 1], last = i === w.arcs.length - 1;
+        const n = g[2] ? g[2] * g[3] : Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (s > n && !last) { s -= n; continue; }
+        const t = Math.atan2(a[1] - g[1], a[0] - g[0]) + g[3] * s / n;
+        const x = g[2] ? -Math.sin(t) : (b[0] - a[0]) / n, y = g[2] ? Math.cos(t) : (b[1] - a[1]) / n;
+        const px = g[2] ? g[0] + g[2] * Math.cos(t) : a[0] + x * s, py = g[2] ? g[1] + g[2] * Math.sin(t) : a[1] + y * s;
+        return [px + y * out, py - x * out, x, y];
+    }
+}
+/** M view: a line as the shader takes it, [nx, ny, distance], positive on the side of higher values: through a value (0..1) of a big scale and the focus. */
+function bigLine(w, v) {
+    const p = onLine(w, w.scale[0] + (w.scale[1] - w.scale[0]) * v, 0), x = p[0] - w.focus[0], y = p[1] - w.focus[1], n = Math.hypot(x, y);
+    return [-y / n, x / n, (x * w.focus[1] - y * w.focus[0]) / n];
+}
+/** The same across a small dial ("top" or "low" of the layout's "small") at its value f (0..1). */
+function smallLine(w, which, f) {
+    const p = onLine(w, w.small[which] + w.small.long * f, w.small.gap);
+    return [p[2], p[3], p[2] * p[0] + p[3] * p[1]];
+}
+/** And the line a small dial lies beyond: along its inner side, between it and the scale's line. */
+function smallEdge(w, which) {
+    const a = onLine(w, w.small[which], 12), b = onLine(w, w.small[which] + w.small.long, 12), n = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const x = (b[1] - a[1]) / n, y = -(b[0] - a[0]) / n;
+    return [x, y, x * a[0] + y * a[1]];
+}
+/** M view: _mviewVals() as the shader takes them: each needle's line and colour (shaders.js mview, 0: none). */
+function mviewUniforms(w, v) {
+    const none = [0, 0, 0, 0], cold = (x) => (x < 0.15 ? 2 : x > 0.85 ? 3 : 1);
+    const big = (x, col) => (x < 0 ? none : bigLine(w, x).concat(col)), small = (x, which, col) => (x < 0 ? none : smallLine(w, which, x).concat(col));
+    return {
+        u_speed: big(v[0], v[6] ? 2 : 3), u_rpm: big(v[1], v[6] ? 6 : 3),
+        u_batt: small(v[4], 'top', v[4] < 0.12 ? 3 : v[7] ? 5 : 2), u_fuel: small(v[2], 'low', v[2] < 0.12 ? 3 : 4),
+        u_oil: small(v[3], 'top', cold(v[3])), u_water: small(v[5], 'low', cold(v[5])),
+        u_accent: [v[8] + 1],
+    };
+}
+
+const BADGE_STRIPE = [[107, 191, 245], [46, 92, 209], [232, 33, 46]];     // M's light blue, blue, red
+
+const THEME_KEYS = ['hudLayout', 'inComfort', 'inSport', 'inEco', 'inHybrid', 'inElectric'];
+const ON_DISPLAY = ['acquiring', 'shown', 'lingering', 'parked'];     // target states with the cluster's display there
+
 class HudApp {
     constructor(ctx) {
         this.ctx = ctx;
@@ -568,6 +615,7 @@ class HudApp {
         this.tyres = { p: {}, t: {} };                                  // TPMS pressure (bar) and temperature (C) per corner FL FR RL RR
         this.activeName = null;          // the layout shown now ('off' = nothing)
         this.pixelBytes = 0;             // what the layout's image layers and glyph atlases cost of cluster-render's pixel memory
+        this.art = null;                 // the M view's pictures on a connection (_art)
         this.atlases = new Map();        // "<conn>:<font>" -> { ref, c, ci, cols, rows, cellW, cellH, chars, bytes }: R8 assets, kept across rebuilds
         this.targetState = null;         // { state, holder, reason } of our target
         this.rpmF = null; this.rpmShown = null; this.speedF = null; this.lastTickT = 0;
@@ -610,12 +658,18 @@ class HudApp {
         this.testAt = null;              // the shift-light test's start (Date.now()), while it runs
         this.nightOn = false;            // the layout was built with the night colours (nightDim)
 
+        this.drawGuard = new DrawGuard(ctx.dataDir, this.log);   // takes a theme the cluster can't draw off it, for good
+        this.targetWas = null;           // the panel's state on the first connection before the last event
+        this.downUntil = 0;              // no layers before this time: the display went away under ours
+        this.speedSeen = null;           // the last speed the car sent (it stops sending while it stands)
+
         this.vstate = new VehicleState(this.log, () => this._guard('vehicle state', () => this._vehicleState()));
         this.cue = new ShiftCue(ctx.dataDir, this.log);
         this.slotBumps = {};             // { slot id: sensor id }: a hot temperature shown there for now (smart_temps.js)
         this._setupVehicleData();
         this.layouts.onChange(() => this._rebuild());
         ctx.settings.onChange((key) => {
+            if (THEME_KEYS.indexOf(key) >= 0 && ctx.settings.get(key) !== 'off' && ctx.settings.get(key) !== 'same') this.drawGuard.clear();   // the driver's own pick
             // a theme or layout picked anywhere (the page asks first, the kit's All settings list doesn't): no longer stepping aside
             if (['hudLayout', 'inComfort', 'inSport', 'inEco', 'inHybrid', 'inElectric', 'byMode'].indexOf(key) >= 0 && this.screen.yielded) this.screen.release();
             if (PLACE_KEYS.indexOf(key) >= 0) this._guard('place', () => this._place());
@@ -743,7 +797,8 @@ class HudApp {
     /** A setting's value, or its default when the saved value isn't one the schema allows. */
     setting(key) {
         // "mapUp": not saved, the Waze map is showing inside the theme now (the setting on, waze.js says so)
-        if (key === 'mapUp') return !!(this.waze && this.waze.up && this.ctx.settings.get('mapInTheme') === true);
+        // (its first minute only while parked, draw_guard.js)
+        if (key === 'mapUp') return !!(this.waze && this.waze.up && this.ctx.settings.get('mapInTheme') === true && (this.drawGuard.mapOk || this._still()));
         // "ribScale": not saved, the Ribbon's scale numbers to show: thousands on the bar, "c" while the camera dip is on
         if (key === 'ribScale') return String(this._barMax() / 1000) + (this._cameraOn() ? 'c' : '');
         const s = this.ctx.settings.item(key);
@@ -905,6 +960,8 @@ class HudApp {
         });
         c.on('disconnected', () => {
             this.log.warn('cluster-render disconnected' + tag + ', client will retry');
+            if (ci === 0) this.targetWas = null;
+            this._drawLost('the renderer closed the connection');
             if (ci === this.hostCi && this.waze) this.waze.hostState(null);
             this._status();
         });
@@ -944,6 +1001,10 @@ class HudApp {
         c.on('target', (name, state, holder, reason) => {
             if (name !== this.target) return;
             this.targetState = { state, holder, reason };
+            // (from 'idle' or nothing it only means the display isn't up yet)
+            const was = this.targetWas;
+            if (ci === 0) this.targetWas = state;
+            if (ci === 0 && state === 'unavailable' && ON_DISPLAY.indexOf(was) >= 0) this._drawLost('the cluster\'s display went away');
             this.log.info('target ' + name + tag + ' ' + state + (holder ? ' (holder ' + holder + ')' : '') + (reason ? ': ' + reason : ''));
             this._statusSoon();
         });
@@ -992,6 +1053,7 @@ class HudApp {
     start() {
         this.log.info('connecting to cluster-render at ' + this.socketPath);
         this.started = true;
+        if (this.drawGuard.endedEarly) this._themeOff();
         this.clients.forEach((c) => c.connect());
         this.tickTimer = setInterval(() => this._guard('tick', () => this._tick()), TICK_MS);
         // Auto theme: check for sunrise / sunset once a minute; the status line too
@@ -1123,6 +1185,7 @@ class HudApp {
     }
 
     stop() {
+        this.drawGuard.down();
         clearInterval(this.tickTimer);
         clearInterval(this.themeTimer);
         clearInterval(this.statusTimer);
@@ -1137,6 +1200,7 @@ class HudApp {
         this._guard('screen stop', () => this.screen.stop());
         this.clients.forEach((c) => c.close());
         this.atlases.clear();
+        this.art = null;
         if (this.gEnvTex) this.gEnvTex.clear();
     }
 
@@ -1172,8 +1236,24 @@ class HudApp {
         return a;
     }
 
+    /** The dials' picture (hud/art, tools/bake_art.py) on a connection: an R8 asset, kept while the units stay the same. */
+    _art(ci) {
+        const key = ci + ':' + (this.setting('units') === 'us');
+        if (this.art && this.art.key === key) return this.art;
+        const name = 'art/' + (this.setting('units') === 'us' ? 'dials_us' : 'dials') + '.json', a = hudData.json(name);
+        const px = a && a.z ? zlib.inflateSync(Buffer.from(a.z, 'base64')) : null;
+        if (!px || px.length !== a.w * a.h) throw new Error('hud/' + name + ' is missing or damaged');
+        if (this.art) this.art.c.drop(this.art.ref);
+        this.art = null;
+        const c = this._clientAt(ci), ref = c.asset({ target: this.target, format: 'r8', w: a.w, h: a.h, sampling: 'bilinear' });
+        if (!ref) throw new Error('hud/' + name + ': refused (' + a.w + 'x' + a.h + ')');
+        c.pixels(ref, null, px);
+        this.art = { key, c, ref, w: a.partW, h: a.partH, sheet: [a.w, a.h], bytes: a.w * a.h * 2 };
+        return this.art;
+    }
+
     _atlasBytes() {
-        let n = 0;
+        let n = this.art ? this.art.bytes : 0;
         this.atlases.forEach((a) => { n += a.bytes; });
         return n;
     }
@@ -1219,11 +1299,55 @@ class HudApp {
 
     /** The layout name to show now: per drive mode when that's on and known, else the plain setting. */
     _layoutName() {
+        if (this.drawGuard.tripped || this._checkWaits() || Date.now() < this.downUntil) return 'off';
         if (this.screen && this.screen.yielded) return 'off';
         if (this.claimBy) return 'off';
         if (this.vstate.hold()) return 'off';           // the switch-off guard (_vehKeep keeps what is up at 8)
         return this._chosenName();
     }
+    /** The first checks of the drawing (draw_guard.js) run only while the car stands still. */
+    _checkWaits() { return this.drawGuard.checking() && !this._still() && this._chosenName() !== 'off'; }
+
+    /** Known to stand still: a speed has come in, and the last one was (as good as) zero. */
+    _still() { return isNum(this.speedSeen) && this.speedSeen <= 3; }
+
+    /**
+     * The cluster's display or the renderer went away with our layers up. Soon after they went up that was us: off, and off
+     * it stays. Later: they come down all the same, or the renderer would put them straight back, and go up again guarded.
+     */
+    _drawLost(why) {
+        if (this.vstate.drop()) { this.drawGuard.down(); return; }     // the car is switching off: _vehicleState takes them down
+        if (!this._layerRefs().length) return;
+        const off = this.drawGuard.lost(why);
+        // forgotten by the clients too: they send what they hold again when they reconnect
+        this._dropAll();
+        this.activeName = 'off'; this.mapLayout = false;
+        this.downUntil = Date.now() + AGAIN_MS;
+        this._wazeWant();
+        if (off) this._themeOff(); else this._status();
+    }
+
+    _themeOff() {
+        ['hudLayout', 'byMode', 'autoStart'].forEach((k) => { if (this.ctx.settings.item(k)) this.ctx.settings.set(k, k === 'hudLayout' ? 'off' : false); });
+        this._status();
+    }
+
+    _dropAll() {
+        this._layerRefs().forEach((r) => r.c.drop(r.ref));
+        this.placed = []; this.widgets.clear(); this.sheets = []; this.layerStates.clear();
+        if (this.art) { this.art.c.drop(this.art.ref); this.art = null; }
+    }
+
+    /** What the guard has to say to the driver, or ''. */
+    guardNote() {
+        const g = this.drawGuard, of = ' of ' + STAGES;
+        if (g.tripped) return 'Switched off by itself: the cluster went dark at check ' + g.tripped.stage + of + '. Please don\'t turn it on again, and report it.';
+        if (this._chosenName() === 'off') return '';
+        if (Date.now() < this.downUntil) return 'Down for a minute: the cluster\'s display went away. It comes back by itself';
+        if (!g.checking()) return this.waze && this.waze.up && this.mapLayout && !g.mapOk ? 'First minute with the map: stay parked' : '';
+        return this._checkWaits() ? 'Stop the car: the first checks run only while parked' : 'Check ' + g.stage() + of + ': stay parked, about a minute each';
+    }
+
     /** The layout the driver picked for now, before anything that makes us step aside. */
     _chosenName() {
         if (this.setting('byMode') === true && this.drivePhev) {
@@ -1356,9 +1480,11 @@ class HudApp {
         const mode = byMode ? (this.driveRaw ? ' (drive mode not recognised: the car sends ' + this.driveRaw + ')'
             : this.driveMode ? ' (' + MODE_NAME[this.driveMode] + ')' : ' (drive mode not seen yet)') : '';
         const what = this.target === 'panel' ? 'cluster' : 'HUD';
+        if (this.drawGuard.tripped) return this.label + ' off: ' + this.guardNote();
         if (this.activeName === 'off' && this.vehHeld) return this.label + ' paused: the car is off or switching on / off (vehicle state ' + this.vstate.text() + '); it comes back when the car is on';
         if (this.activeName === 'off' && this.claimBy) return this.label + ' off: ' + this.claimBy.charAt(0).toUpperCase() + this.claimBy.slice(1) + ' has the HUD; it comes back when that app lets go';
         if (this.activeName === 'off' && this.screen.yielded) return this.label + ' off: ' + this.screen.otherName + ' has the screen, pick one here to take it back';
+        if (this.activeName === 'off' && this.guardNote()) return this.label + ' off: ' + this.guardNote();
         if (this.activeName === 'off') return this.label + ' off' + mode + ": BMW's own " + what + ' shows';
         const name = this._layoutLabel(this.activeName);
         const d = this.car.data();
@@ -1367,7 +1493,8 @@ class HudApp {
         const conns = this._connCount();
         const layers = ', ' + this._layerCount(this._layerRefs().length) + (conns > 1 ? ' on ' + conns + ' connections' : '')
             + (this.pixelBytes ? ', ' + mib(this.pixelBytes) + ' of 16 MiB pixels' : '');
-        if (this.layoutTheme) return this.label + ' on' + mode + ': ' + name + ' theme' + layers + demo + drawn;
+        const check = this.guardNote() ? '. ' + this.guardNote() : '';
+        if (this.layoutTheme) return this.label + ' on' + mode + ': ' + name + ' theme' + layers + demo + drawn + check;
         const theme = THEMES[this.themeName] ? THEMES[this.themeName].name : this.themeName;
         const auto = this.setting('hudTheme') === 'auto' ? ' (Auto)' : '';
         return this.label + ' on' + mode + ': ' + name + ' layout, ' + theme + ' theme' + auto + layers + demo + drawn;
@@ -1891,8 +2018,8 @@ class HudApp {
             case 'ambient': {
                 const v = this._raw('ambient');
                 if (!isNum(v)) return '--';
-                const n = Math.round(usT ? v * 9 / 5 + 32 : v);
-                return (n > 0 ? '+' : '') + n;
+                const s = usT ? String(Math.round(v * 9 / 5 + 32)) : v.toFixed(1);      // the car sends half degrees C, and BMW shows them
+                return (Number(s) > 0 ? '+' : '') + s;
             }
             case 'u:torque': return us ? 'lb-ft' : 'Nm';
             case 'power': {          // kW from the crank torque and rpm; hp in US units or with the Power setting on hp
@@ -2046,6 +2173,8 @@ class HudApp {
         this.mapRect = null;
         this.mapShown = this.setting('mapUp');
         if (name === 'off') {
+            this.drawGuard.down();
+            this._dropAll();
             this._wazeWant();
             this.problem = null; this.layoutTheme = null; this.needsBoost = false; this.needsIntake = false; this.needsHv = false; this.needsKw = false; this.needsFuel = false;
             this.log.info('off: nothing drawn, BMW\'s own ' + (this.target === 'panel' ? 'cluster' : 'HUD') + ' shows');
@@ -2059,7 +2188,14 @@ class HudApp {
             return;
         }
         this.problem = null;
-        this.mapLayout = layout.widgets.some((w) => w.holeWhen === 'mapUp');
+        const stage = this.drawGuard.stage();
+        if (!this.drawGuard.begin()) {
+            this.problem = 'the app\'s data folder can\'t be written, so nothing is drawn';
+            this._wazeWant();
+            return;
+        }
+        if (stage < STAGES) this.log.info('draw guard: check ' + stage + ' of ' + STAGES);
+        this.mapLayout = stage === STAGES && layout.widgets.some((w) => w.holeWhen === 'mapUp');
         this.mapRect = this.mapLayout ? this._mapHostRect(layout) : null;
         // "mapLive" holds only while nothing else changes with the map (a widget toggled on mapUp needs the rebuild)
         this.mapLive = layout.mapLive === true && !layout.widgets.some((w) => typeof w.toggle === 'string' && w.toggle.indexOf('mapUp') >= 0);
@@ -2082,7 +2218,7 @@ class HudApp {
         // Copies, since the strip row's connection is set below.
         const keepStrip = this.setting('keepStrip') === true;
         const shown = layout.widgets.filter((w) => !(w.toggle && !this._toggleOn(w.toggle)) && !(w.themes && w.themes.indexOf(this.themeName) < 0)
-            && !(keepStrip && w.stripRow))
+            && !(keepStrip && w.stripRow) && (stage > 1 || w.type === 'mview') && !w.baked)      // (baked: in the dials' picture)
             .map((w) => (w.stripRow ? Object.assign({}, w) : w));
         this.shown = shown;              // for a scale to find its rev bar (driver camera wings)
         this._setNeeds(shown);
@@ -2116,7 +2252,7 @@ class HudApp {
             row.forEach((w) => { w.conn = best.ci; });
         }
         // the holiday light string (garland.js): its own image layers on a connection with room for them
-        const gk = this._garlandHoliday(name, shown);
+        const gk = stage === STAGES ? this._garlandHoliday(name, shown) : null;
         if (gk) {
             // an empty model badge (Badge tab "none") is not in the string's way
             const noBadge = !this._token('badge');
@@ -2130,7 +2266,7 @@ class HudApp {
         // the demo show's DEMO tag (demo_script.js), after the light string (an empty tag must not take its place), at a free spot that costs the fewest layers and pixels. It is in every
         // layout (drawn empty until the show plays), so pressing Play changes one small image and rebuilds nothing;
         // the calibration layouts only get it while the show plays (there it would cost a layer)
-        if (this.demo && (this.demo.playing() || !CAL_LAYOUTS[name])) {
+        if (stage > 1 && this.demo && (this.demo.playing() || !CAL_LAYOUTS[name])) {
             const tag = DemoShow.tagWidget(this.target, shown, (l) => { const p = this._plan(l, Math.floor(area / SHEET_AREA_FRAC), waste); return { over: over(p), layers: p.length, px: p.reduce((a, e) => a + (e.kind === 'sheet' ? e.w * e.h : 0), 0) }; });
             if (tag) shown.push(tag);
         }
@@ -2314,48 +2450,21 @@ class HudApp {
             c.uniform(ref, 'u_topEnd', [w.topEnd]);
             c.uniform(ref, 'u_road', w.road ? [w.road[0], w.road[1], 0, 1] : [0, 1, 0, 0]);
         } else if (w.type === 'mview') {
-            // the left scale's line: the points where its pieces meet (layer px), each piece straight or an arc ("arcs":
-            // [centre x, y, radius, sweep radians], radius 0 = straight), and the arc length at each point (the shader
-            // mirrors it for the right)
-            const path = w.path.slice(0, 9), pts = [], arc = [], cum = [];
-            let acc = 0;
-            path.forEach((pt, i) => {
-                if (i) {
-                    const g = (w.arcs || [])[i - 1];
-                    acc += g && g[2] ? Math.abs(g[2] * g[3]) : Math.hypot(pt[0] - path[i - 1][0], pt[1] - path[i - 1][1]);
-                }
-                const g = (w.arcs || [])[i];
-                pts.push(pt[0] - w.x, pt[1] - w.y); cum.push(acc);
-                if (i < 8) arc.push(g && g[2] ? g[0] - w.x : 0, g && g[2] ? g[1] - w.y : 0, g && g[2] ? g[2] : 0, g && g[2] ? g[3] : 0);
-            });
-            while (pts.length < 18) pts.push(0);
-            while (arc.length < 32) arc.push(0);
-            while (cum.length < 9) cum.push(0);
+            // the dials are a picture (tools/bake_art.py) the shader looks up; the updates send where the values are
+            const A = this._art(x.ci);
+            c.bind(ref, 'u_dials', A.ref);
             c.uniform(ref, 'u_size', [w.w, w.h]);
-            c.uniform(ref, 'u_path', pts, { type: 'vec2' });
-            c.uniform(ref, 'u_arc', arc, { type: 'vec4' });
-            c.uniform(ref, 'u_cum', cum, { type: 'float' });
-            c.uniform(ref, 'u_n', [path.length]);
-            c.uniform(ref, 'u_scale', [w.scale[0], w.scale[1], 0, acc]);
-            const top = this._mviewMax();
-            c.uniform(ref, 'u_ticks', this._mviewTicks());
-            c.uniform(ref, 'u_inner', [].concat.apply([], w.inner.map((g) => [g[0] - w.x, g[1] - w.y, g[2], g[3]])), { type: 'vec4' });
-            c.uniform(ref, 'u_step', [w.step[0] - w.x, w.step[1] - w.y, w.step[2] - w.x]);
-            c.uniform(ref, 'u_focus', [w.focus[0] - w.x, w.focus[1] - w.y]);
-            const [redFrom, orange] = this._redMarks(top.rpm);
-            c.uniform(ref, 'u_redFrom', [redFrom]);
-            c.uniform(ref, 'u_orange', [orange]);
-            // "dialTop" [centre x, y, start, sweep degrees]: the dial in the top corner (hybrid battery left, oil right)
-            c.uniform(ref, 'u_dial', [w.dial[0] - w.x, w.dial[1] - w.y, w.dial[2]]);
-            c.uniform(ref, 'u_top', [w.dialTop[0] - w.x, w.dialTop[1] - w.y, w.dialTop[2], w.dialTop[3]]);
-            c.uniform(ref, 'u_dialAng', w.dialAng);
-            c.uniform(ref, 'u_line', [w.line[0] - w.x, w.line[1] - w.x, w.line[2] - w.y, w.line[3] - w.x]);
+            c.uniform(ref, 'u_part', [A.w, A.h]);
+            c.uniform(ref, 'u_sheet', A.sheet);
+            c.uniform(ref, 'u_bright', [this.nightOn ? NIGHT_DIM : 1]);
+            const [redFrom, orange] = this._redMarks(this._mviewMax().rpm);
+            c.uniform(ref, 'u_yellow', bigLine(w, orange));
+            c.uniform(ref, 'u_red', bigLine(w, redFrom));
+            c.uniform(ref, 'u_top', smallEdge(w, 'top'));
+            c.uniform(ref, 'u_low', smallEdge(w, 'low'));
+            c.uniform(ref, 'u_line', [w.line[0] - w.x, w.line[1] - w.x, w.line[2] - w.y]);
             c.uniform(ref, 'u_hole', this._hole(w));
-            const pn = w.panel;     // [[top x, y], [middle x, y], [bottom x, y], inset]
-            c.uniform(ref, 'u_panel', pn ? [pn[0][0] - w.x, pn[0][1] - w.y, pn[1][0] - w.x, pn[1][1] - w.y] : [0, 0, 0, 1]);
-            c.uniform(ref, 'u_panelB', pn ? [pn[2][0] - w.x, pn[2][1] - w.y, pn[3], 0] : [0, 2, 0, 0]);
             c.uniform(ref, 'u_feather', [isNum(w.holeFeather) ? w.holeFeather : 30]);
-            c.uniform(ref, 'u_stripe', w.mstripe ? [w.mstripe[0] - w.x, w.mstripe[1] - w.y] : [-999, 0]);
         } else if (w.type === 'vdash') {
             // the bracket lines (target px): [x0, y0, x1, y1, width, brightness 0..1]
             const seg = [], segW = [];
@@ -2701,12 +2810,14 @@ class HudApp {
      */
     _mapLive() {
         this.mapShown = this.setting('mapUp');
+        if (this.mapShown) this.drawGuard.begin();      // more to draw from now on: watched like a theme coming up
         this.widgets.forEach((x) => { if (!x.sheet && x.c && x.w.holeWhen === 'mapUp') x.c.uniform(x.ref, 'u_hole', this._hole(x.w)); });
         this._status();
     }
 
     _tick() {
-        const now = Date.now();
+        const now = Date.now(), fresh = this.car.data().speed;
+        if (isNum(fresh)) this.speedSeen = fresh;
         this._smoothSpeed(this.lastTickT ? Math.min(500, now - this.lastTickT) : 0);
         this._smoothRpm(now);
         this._cueTick(now);
@@ -2718,6 +2829,13 @@ class HudApp {
         const b = this._boost();
         if (isNum(b) && (!isNum(this.boostPeak) || b > this.boostPeak)) this.boostPeak = b;
         if (!this.client.ready) return;
+        if (now - (this.guardAt || 0) >= 500) {
+            this.guardAt = now;
+            const refs = this._layerRefs(), up = refs.length > 0 && refs.every((q) => (this.layerStates.get(q.key) || {}).state === 'shown');
+            const next = this.drawGuard.tick(up, this.mapShown) && this.drawGuard.checking();      // (after the last check all of it is up already)
+            if (next || (this._layoutName() !== this.activeName && !this.vstate.hold())) { this._rebuild(); return; }
+            if (this.mapLayout && this.setting('mapUp') !== this.mapShown) { if (this.mapLive) this._mapLive(); else this._rebuild(); }
+        }
         // shift light: blink the whole bar at 8 Hz once the rpm reaches the redline
         const rpm = this._raw('rpm');
         const flashing = isNum(rpm) && rpm >= this.setting('redline') - 150;
@@ -2967,19 +3085,11 @@ class HudApp {
             x.c.uniform(x.ref, 'u_vinyl', x.vinyl.concat([on]));
             x.c.uniform(x.ref, 'u_prog', x.prog.concat([pv]));
         } else if (w.type === 'mview') {
-            const vals = this._mviewVals();
-            const key = vals.join('|');
+            const vals = this._mviewVals(), key = vals.join('|');
             if (!force && key === x.last) return;
             x.last = key;
-            x.c.uniform(x.ref, 'u_speed', [vals[0]]);
-            x.c.uniform(x.ref, 'u_rpm', [vals[1]]);
-            x.c.uniform(x.ref, 'u_fuel', [vals[2]]);
-            x.c.uniform(x.ref, 'u_oil', [vals[3]]);
-            x.c.uniform(x.ref, 'u_batt', [vals[4]]);
-            x.c.uniform(x.ref, 'u_water', [vals[5]]);
-            x.c.uniform(x.ref, 'u_ev', [vals[6]]);
-            x.c.uniform(x.ref, 'u_regen', [vals[7]]);
-            x.c.uniform(x.ref, 'u_accent', [vals[8]]);
+            const v = mviewUniforms(w, vals);
+            Object.keys(v).forEach((n) => { const k = v[n].join(' '); if (force || !x.sent || x.sent[n] !== k) { x.c.uniform(x.ref, n, v[n]); (x.sent = x.sent || {})[n] = k; } });
         } else if (w.type === 'mdash') {
             const vals = x.gauges.map(([u, G]) => {
                 const v = G.signal ? this._raw(G.signal) : null;
@@ -3137,6 +3247,14 @@ class HudApp {
 
     _paintStripe(x) {
         const w = x.w, buf = Buffer.alloc(w.w * w.h * 4, 0);
+        if (w.slant) {        // the badge's: three leaning bars with a gap between, smooth-edged
+            for (let py = 0; py < w.h; py++) for (let px = 0; px < w.w; px++) for (let i = 0; i < 3; i++) {
+                const cover = Math.min(1, Math.max(0, 8 - Math.abs(px + 0.5 + (py + 0.5) * w.slant - 25.5 - i * 19)));
+                if (cover > 0) BADGE_STRIPE[i].concat(Math.round(255 * cover)).forEach((v, k) => { buf[(py * w.w + px) * 4 + k] = v; });
+            }
+            this._blit(x, null, buf);
+            return;
+        }
         for (let px = 0; px < w.w; px++) {
             const c = (this.theme.stripeColors || M_STRIPE)[Math.min(2, Math.floor(px * 3 / w.w))];
             for (let py = 0; py < w.h; py++) c.forEach((v, i) => { buf[(py * w.w + px) * 4 + i] = v; });
