@@ -2,7 +2,7 @@
 
 An M-style instrument cluster for a 2020 BMW 330e (iDrive 7), made from bimmer-lab's Cluster Themes 0.19.11 (MIT).
 
-![On the simulator](../../docs/preview/map-window.jpg)
+![On the simulator](../../docs/images/330e-map-window.jpg)
 
 **Only run on the Mac simulator so far. Not yet tried in a car.** Before driving with it, do the parked check: BMW's warnings must show over it.
 
