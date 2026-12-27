@@ -21,14 +21,15 @@ const path = require('path');
 
 const REV = 2;                 // raise it when the drawing changes in a way that could weigh on the cluster: the stages run again
 const STAGES = 3;
-const SETTLE_MS = 60000;
+const SETTLE_MS = 60000;       // on the display in all, short times away left out (the car's photo of Dec 27 2026: never past the first stage)
+const STEADY_MS = 5000;        // and this long since it last came back: a cluster that can't take it goes 1-3 s after
 const AGAIN_MS = 90000, TWICE_MS = 600000;
 
 class DrawGuard {
     constructor(dir, log, now) {
         this.file = path.join(dir || '.', 'draw_guard.json');
         this.log = log; this.now = now || Date.now;
-        this.shownAt = 0;
+        this.shownAt = 0; this.lastAt = 0; this.heldMs = 0;
         let st = null;
         try { st = JSON.parse(fs.readFileSync(this.file, 'utf8')); } catch (e) { /* none yet, or damaged: from the first stage */ }
         const ok = st && typeof st === 'object' && st.rev === REV;
@@ -61,14 +62,17 @@ class DrawGuard {
     checking() { return this.passed < STAGES; }
 
     /** Layers go up now. False when that can't be written down first: then nothing may be drawn. */
-    begin() { this.drawing = this.stage(); this.shownAt = 0; return this._save(); }
+    begin() { this.drawing = this.stage(); this.shownAt = 0; this.heldMs = 0; return this._save(); }
 
     /** Every tick while something is up; shown: every layer is on the display; map: the phone's map with them. True once a stage has just passed. */
     tick(shown, map) {
         if (!this.drawing) return false;
-        if (!shown || !!map !== this.withMap) { this.shownAt = 0; this.withMap = !!map; if (!shown) return false; }
-        if (!this.shownAt) { this.shownAt = this.now(); return false; }
-        if (this.now() - this.shownAt < SETTLE_MS) return false;
+        const now = this.now();
+        if (!!map !== this.withMap) { this.shownAt = 0; this.heldMs = 0; this.withMap = !!map; }
+        if (!shown) { this.shownAt = 0; return false; }
+        if (!this.shownAt) { this.shownAt = this.lastAt = now; return false; }
+        this.heldMs += now - this.lastAt; this.lastAt = now;
+        if (this.heldMs < SETTLE_MS || now - this.shownAt < STEADY_MS) return false;
         const more = this.passed < this.drawing;
         this.passed = Math.max(this.passed, this.drawing);
         this.drawing = 0;
@@ -97,4 +101,4 @@ class DrawGuard {
     clear() { if (this.tripped) { this.tripped = null; this._save(); } }
 }
 
-module.exports = { DrawGuard, STAGES, SETTLE_MS, AGAIN_MS, TWICE_MS, REV };
+module.exports = { DrawGuard, STAGES, SETTLE_MS, STEADY_MS, AGAIN_MS, TWICE_MS, REV };

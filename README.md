@@ -7,7 +7,7 @@ An M-style instrument cluster for a **2020 BMW 330e with iDrive 7**, installed t
 
 > **Don't install 0.1.0 to 0.1.2.** On Dec 26 2026 version 0.1.2 made a real 330e's instrument cluster go black and restart as soon as the theme was picked (BMW's own came back by itself). Its drawing was too heavy for the cluster.
 >
-> **0.2.0 has not been in a car yet.** It draws from ready-made pictures, about an eighth of the work and less than any full theme of bimmer-lab's set. It starts switched off, comes up in three checks while parked, and switches itself off for good if the cluster goes dark. It can still make the cluster restart: try it only while parked, and do the [parked check](docs/CAR-CHECK.md) first. If BMW's warnings don't show over it, don't drive with it. The pictures above are from a simulator on a Mac, with made-up values and a drawn map.
+> **Not finished in a car yet.** On Dec 27 2026 version 0.2.0 came up on a real 330e and stayed up, but never got past the first of its checks: the dials showed, the figures didn't. 0.2.1 counts short interruptions and missing reports better and says on the Settings page why a check isn't counting; it has not been in a car. The theme draws from ready-made pictures, about an eighth of the work and less than any full theme of bimmer-lab's set. It starts switched off, comes up in three checks while parked, and switches itself off for good if the cluster goes dark. It can still make the cluster restart: try it only while parked, and do the [parked check](docs/CAR-CHECK.md) first. If BMW's warnings don't show over it, don't drive with it. The pictures above are from a simulator on a Mac, with made-up values and a drawn map.
 
 ## Install
 

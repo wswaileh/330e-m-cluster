@@ -23,6 +23,17 @@ speed(0); hud._tick(); hud._rebuild();
 assert.deepStrictEqual(types(), ['mview'], 'first the dials alone'); assert.strictEqual(hud.mapLayout, false);
 assert.strictEqual(hud._layerRefs().length, 1); assert(/Check 1 of 3/.test(hud.statusText()));
 assert(hud.pixelBytes < 5 * 1048576);
+// the car's photo of Dec 27 2026: drawn, but no word that it is shown. The page says so, the renderer is asked, and its status counts
+{
+    let asked = 0; const st = hud.client.status; hud.client.status = () => { asked++; };
+    ready(); skip += 11000; hud._tick(); skip += 11000; hud._tick(); assert(asked >= 2, 'asked ' + asked);
+    assert(/not counting/.test(hud.statusText()) && /no word/.test(hud.statusText()), hud.statusText());
+    const line = (s) => 'layer 7 effect of ' + hud.client.app + ' on panel, content z 1: ' + s;
+    hud.client.emit('status', line('waiting - target parked')); hud._tick(); assert.strictEqual(hud.drawGuard.stage(), 1); assert(/not counting/.test(hud.statusText()));
+    hud.client.emit('status', line('shown')); skip += 600; hud._tick(); skip += 20000; hud._tick();
+    assert(/20 of 60 s/.test(hud.statusText()), hud.statusText()); assert.strictEqual(hud.drawGuard.stage(), 1);
+    hud.client.status = st; hud.layerStates.clear(); hud._rebuild();
+}
 pass();
 assert.strictEqual(hud.drawGuard.stage(), 2); assert.deepStrictEqual(types(), ['badge', 'fill', 'mview', 'stripe', 'text']); assert.strictEqual(hud.mapLayout, false);
 

@@ -265,7 +265,7 @@ const Layouts = require('./layouts');
 const { HvPower } = require('./hv_power');
 const zlib = require('zlib');
 const hudData = require('./hud_data');
-const { DrawGuard, STAGES, AGAIN_MS } = require('./draw_guard');
+const { DrawGuard, STAGES, SETTLE_MS, AGAIN_MS } = require('./draw_guard');
 const { THEMES, M_STRIPE, LIGHTS, VERDICT, color } = require('./hud_themes');
 const ShiftScore = require('./shift_score');
 const visible = require('./visible');
@@ -1042,11 +1042,13 @@ class HudApp {
             const mine = this._layerRefs().filter((r) => r.ci === ci).length;
             if (!mine || shown < mine) return;
             this.layerStates.forEach((st, key) => {
-                if (key.indexOf(ci + ':') !== 0 || st.state !== 'stalled') return;
+                if (key.indexOf(ci + ':') !== 0 || st.state === 'shown') return;
                 clearTimeout(this.stallTimers.get(key)); this.stallTimers.delete(key);
                 if (st.long) this.log.info('layer ' + key.slice(key.indexOf(':') + 1) + (ci ? ' [connection ' + (ci + 1) + ']' : '') + ' shown (cluster-render status)');
                 this.layerStates.set(key, { state: 'shown', reason: null, since: Date.now(), long: false });
             });
+            // nor is one it never told us about
+            this._layerRefs().forEach((r) => { if (r.ci === ci && !this.layerStates.has(r.key)) this.layerStates.set(r.key, { state: 'shown', reason: null, since: Date.now(), long: false }); });
         });
     }
 
@@ -1338,6 +1340,23 @@ class HudApp {
         if (this.art) { this.art.c.drop(this.art.ref); this.art = null; }
     }
 
+    /** Every layer of the theme is on the cluster's display, as far as the renderer has said. */
+    _allShown() {
+        const refs = this._layerRefs();
+        return refs.length > 0 && refs.every((q) => (this.layerStates.get(q.key) || {}).state === 'shown');
+    }
+
+    /** How far the check is, and why it is not counting: "23 of 60 s". */
+    _checkCount() {
+        const s = Math.min(SETTLE_MS, this.drawGuard.heldMs) / 1000;
+        let why = '';
+        if (!this._allShown()) {
+            const silent = this._layerRefs().some((r) => !this.layerStates.has(r.key)), ts = this.targetState;
+            why = ', not counting: ' + (silent ? 'no word from the renderer' : 'layers not shown') + (ts ? ', display ' + ts.state : '');
+        }
+        return Math.floor(s) + ' of ' + SETTLE_MS / 1000 + ' s' + why;
+    }
+
     /** What the guard has to say to the driver, or ''. */
     guardNote() {
         const g = this.drawGuard, of = ' of ' + STAGES;
@@ -1345,7 +1364,7 @@ class HudApp {
         if (this._chosenName() === 'off') return '';
         if (Date.now() < this.downUntil) return 'Down for a minute: the cluster\'s display went away. It comes back by itself';
         if (!g.checking()) return this.waze && this.waze.up && this.mapLayout && !g.mapOk ? 'First minute with the map: stay parked' : '';
-        return this._checkWaits() ? 'Stop the car: the first checks run only while parked' : 'Check ' + g.stage() + of + ': stay parked, about a minute each';
+        return this._checkWaits() ? 'Stop the car: the first checks run only while parked' : 'Check ' + g.stage() + of + ' (' + this._checkCount() + '): stay parked';
     }
 
     /** The layout the driver picked for now, before anything that makes us step aside. */
@@ -2831,7 +2850,9 @@ class HudApp {
         if (!this.client.ready) return;
         if (now - (this.guardAt || 0) >= 500) {
             this.guardAt = now;
-            const refs = this._layerRefs(), up = refs.length > 0 && refs.every((q) => (this.layerStates.get(q.key) || {}).state === 'shown');
+            const up = this._allShown();
+            // a check that isn't counting: ask the renderer, its status says what is shown even where an event is missing
+            if (!up && this.drawGuard.drawing && now - (this.askedAt || 0) >= 10000) { this.askedAt = now; this.client.status(); }
             const next = this.drawGuard.tick(up, this.mapShown) && this.drawGuard.checking();      // (after the last check all of it is up already)
             if (next || (this._layoutName() !== this.activeName && !this.vstate.hold())) { this._rebuild(); return; }
             if (this.mapLayout && this.setting('mapUp') !== this.mapShown) { if (this.mapLive) this._mapLive(); else this._rebuild(); }
