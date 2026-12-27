@@ -76,10 +76,10 @@
  *   mtach     effect layer; the M rev bar: "side" left|right, "max" rpm, and in target px for the LEFT bar
  *             "y0" (0 rpm), "y8" (max), "ym" (the bend), "xm" (outer edge x at the bend; the right bar gives
  *             its own, mirrored), "kTop" / "kBot" (x per y px above / below the bend), "round", "wBot" / "wTop" / "wBend"
- *   mview     effect layer; the whole M view theme (shaders.js mview): the dials are a picture (hud/art, tools/bake_art.py),
- *             drawn from "path" / "arcs" (the left scale's line, tools/m330e_scale.py), "scale" [arc length at 0, at the top
- *             mark], "focus" (where the needles point), "inner", "step", "small" (the four small
- *             dials: "gap" px outside the line, "long" px along it, from arc length "top" and "low" up) and every text with "baked": true; "line" [x0, x1, y]; speed 0..MVIEW_SPEED, revs
+ *   mview     effect layer; the whole M view theme (shaders.js mview) but its numbers, drawn from "path" / "arcs" (the left
+ *             scale's line, tools/m330e_scale.py), "scale" [arc length at 0, at the top mark], "focus" (where the needles
+ *             point), "inner", "step", "small" (the four small dials: "gap" px outside the line, "long" px along it, from
+ *             arc length "top" and "low" up); "line" [x0, x1, y]; speed 0..MVIEW_SPEED, revs
  *             0..MVIEW_RPM; the map window as fill ("hole", "holeWhen"), six-sided, feathered over "holeFeather" px; "mstripe" [x, y] M's stripes;
  *             "panel" [[top x, y], [axis x, y]]: the dark panel inside the left scale, up to that chevron edge. A layout with "mapLive": true and no widget
  *             toggled on mapUp opens and closes the window by u_hole alone, without a rebuild
@@ -263,8 +263,6 @@ const sensors = require('./sensors');
 const { ClusterRender, DEFAULT_PATH } = require('./cluster_render_client.js');
 const Layouts = require('./layouts');
 const { HvPower } = require('./hv_power');
-const zlib = require('zlib');
-const hudData = require('./hud_data');
 const { DrawGuard, STAGES, SETTLE_MS, AGAIN_MS } = require('./draw_guard');
 const { THEMES, M_STRIPE, LIGHTS, VERDICT, color } = require('./hud_themes');
 const ShiftScore = require('./shift_score');
@@ -544,12 +542,6 @@ function smallLine(w, which, f) {
     const p = onLine(w, w.small[which] + w.small.long * f, w.small.gap);
     return [p[2], p[3], p[2] * p[0] + p[3] * p[1]];
 }
-/** And the line a small dial lies beyond: along its inner side, between it and the scale's line. */
-function smallEdge(w, which) {
-    const a = onLine(w, w.small[which], 12), b = onLine(w, w.small[which] + w.small.long, 12), n = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    const x = (b[1] - a[1]) / n, y = -(b[0] - a[0]) / n;
-    return [x, y, x * a[0] + y * a[1]];
-}
 /** M view: _mviewVals() as the shader takes them: each needle's line and colour (shaders.js mview, 0: none). */
 function mviewUniforms(w, v) {
     const none = [0, 0, 0, 0], cold = (x) => (x < 0.15 ? 2 : x > 0.85 ? 3 : 1);
@@ -615,7 +607,6 @@ class HudApp {
         this.tyres = { p: {}, t: {} };                                  // TPMS pressure (bar) and temperature (C) per corner FL FR RL RR
         this.activeName = null;          // the layout shown now ('off' = nothing)
         this.pixelBytes = 0;             // what the layout's image layers and glyph atlases cost of cluster-render's pixel memory
-        this.art = null;                 // the M view's pictures on a connection (_art)
         this.atlases = new Map();        // "<conn>:<font>" -> { ref, c, ci, cols, rows, cellW, cellH, chars, bytes }: R8 assets, kept across rebuilds
         this.targetState = null;         // { state, holder, reason } of our target
         this.rpmF = null; this.rpmShown = null; this.speedF = null; this.lastTickT = 0;
@@ -1005,6 +996,9 @@ class HudApp {
             const was = this.targetWas;
             if (ci === 0) this.targetWas = state;
             if (ci === 0 && state === 'unavailable' && ON_DISPLAY.indexOf(was) >= 0) this._drawLost('the cluster\'s display went away');
+            // our picture taken off while the display stays: by nobody (it could not take it), or during the checks by anything but a lock (a door-open warning)
+            else if (ci === 0 && was === 'shown' && ['waiting', 'parked', 'acquiring'].indexOf(state) >= 0 && reason !== 'slot locked' &&
+                (this.drawGuard.drawing || !holder || holder === 'none')) this._drawLost('the cluster took it off (' + (reason || state) + (holder ? ', ' + holder : '') + ')', true);
             this.log.info('target ' + name + tag + ' ' + state + (holder ? ' (holder ' + holder + ')' : '') + (reason ? ': ' + reason : ''));
             this._statusSoon();
         });
@@ -1202,7 +1196,6 @@ class HudApp {
         this._guard('screen stop', () => this.screen.stop());
         this.clients.forEach((c) => c.close());
         this.atlases.clear();
-        this.art = null;
         if (this.gEnvTex) this.gEnvTex.clear();
     }
 
@@ -1238,24 +1231,8 @@ class HudApp {
         return a;
     }
 
-    /** The dials' picture (hud/art, tools/bake_art.py) on a connection: an R8 asset, kept while the units stay the same. */
-    _art(ci) {
-        const key = ci + ':' + (this.setting('units') === 'us');
-        if (this.art && this.art.key === key) return this.art;
-        const name = 'art/' + (this.setting('units') === 'us' ? 'dials_us' : 'dials') + '.json', a = hudData.json(name);
-        const px = a && a.z ? zlib.inflateSync(Buffer.from(a.z, 'base64')) : null;
-        if (!px || px.length !== a.w * a.h) throw new Error('hud/' + name + ' is missing or damaged');
-        if (this.art) this.art.c.drop(this.art.ref);
-        this.art = null;
-        const c = this._clientAt(ci), ref = c.asset({ target: this.target, format: 'r8', w: a.w, h: a.h, sampling: 'bilinear' });
-        if (!ref) throw new Error('hud/' + name + ': refused (' + a.w + 'x' + a.h + ')');
-        c.pixels(ref, null, px);
-        this.art = { key, c, ref, w: a.partW, h: a.partH, sheet: [a.w, a.h], bytes: a.w * a.h * 2 };
-        return this.art;
-    }
-
     _atlasBytes() {
-        let n = this.art ? this.art.bytes : 0;
+        let n = 0;
         this.atlases.forEach((a) => { n += a.bytes; });
         return n;
     }
@@ -1317,10 +1294,11 @@ class HudApp {
      * The cluster's display or the renderer went away with our layers up. Soon after they went up that was us: off, and off
      * it stays. Later: they come down all the same, or the renderer would put them straight back, and go up again guarded.
      */
-    _drawLost(why) {
+    _drawLost(why, blink) {
         if (this.vstate.drop()) { this.drawGuard.down(); return; }     // the car is switching off: _vehicleState takes them down
         if (!this._layerRefs().length) return;
-        const off = this.drawGuard.lost(why);
+        const off = blink ? this.drawGuard.blinked(why) : this.drawGuard.lost(why);
+        this.lostWhy = why;
         // forgotten by the clients too: they send what they hold again when they reconnect
         this._dropAll();
         this.activeName = 'off'; this.mapLayout = false;
@@ -1337,7 +1315,6 @@ class HudApp {
     _dropAll() {
         this._layerRefs().forEach((r) => r.c.drop(r.ref));
         this.placed = []; this.widgets.clear(); this.sheets = []; this.layerStates.clear();
-        if (this.art) { this.art.c.drop(this.art.ref); this.art = null; }
     }
 
     /** Every layer of the theme is on the cluster's display, as far as the renderer has said. */
@@ -1348,7 +1325,7 @@ class HudApp {
 
     /** How far the check is, and why it is not counting: "23 of 60 s". */
     _checkCount() {
-        const s = Math.min(SETTLE_MS, this.drawGuard.heldMs) / 1000;
+        const s = this.drawGuard.shownAt ? Math.min(SETTLE_MS, Date.now() - this.drawGuard.shownAt) / 1000 : 0;
         let why = '';
         if (!this._allShown()) {
             const silent = this._layerRefs().some((r) => !this.layerStates.has(r.key)), ts = this.targetState;
@@ -1360,9 +1337,9 @@ class HudApp {
     /** What the guard has to say to the driver, or ''. */
     guardNote() {
         const g = this.drawGuard, of = ' of ' + STAGES;
-        if (g.tripped) return 'Switched off by itself: the cluster went dark at check ' + g.tripped.stage + of + '. Please don\'t turn it on again, and report it.';
+        if (g.tripped) return 'Switched off by itself: check ' + g.tripped.stage + of + ', ' + g.tripped.why + '. Please don\'t turn it on again, and report it.';
         if (this._chosenName() === 'off') return '';
-        if (Date.now() < this.downUntil) return 'Down for a minute: the cluster\'s display went away. It comes back by itself';
+        if (Date.now() < this.downUntil) return 'Down for a minute: ' + this.lostWhy + '. It comes back by itself';
         if (!g.checking()) return this.waze && this.waze.up && this.mapLayout && !g.mapOk ? 'First minute with the map: stay parked' : '';
         return this._checkWaits() ? 'Stop the car: the first checks run only while parked' : 'Check ' + g.stage() + of + ' (' + this._checkCount() + '): stay parked';
     }
@@ -2237,7 +2214,7 @@ class HudApp {
         // Copies, since the strip row's connection is set below.
         const keepStrip = this.setting('keepStrip') === true;
         const shown = layout.widgets.filter((w) => !(w.toggle && !this._toggleOn(w.toggle)) && !(w.themes && w.themes.indexOf(this.themeName) < 0)
-            && !(keepStrip && w.stripRow) && (stage > 1 || w.type === 'mview') && !w.baked)      // (baked: in the dials' picture)
+            && !(keepStrip && w.stripRow) && (stage > 1 || w.type === 'mview'))
             .map((w) => (w.stripRow ? Object.assign({}, w) : w));
         this.shown = shown;              // for a scale to find its rev bar (driver camera wings)
         this._setNeeds(shown);
@@ -2469,18 +2446,29 @@ class HudApp {
             c.uniform(ref, 'u_topEnd', [w.topEnd]);
             c.uniform(ref, 'u_road', w.road ? [w.road[0], w.road[1], 0, 1] : [0, 1, 0, 0]);
         } else if (w.type === 'mview') {
-            // the dials are a picture (tools/bake_art.py) the shader looks up; the updates send where the values are
-            const A = this._art(x.ci);
-            c.bind(ref, 'u_dials', A.ref);
+            // the outline and everything standing on it; the updates send where the values are
+            let at = 0;
+            const path = [];
+            w.path.forEach((q, i) => {
+                path.push(q[0] - w.x, q[1] - w.y, at);
+                const g = w.arcs[i], n = w.path[i + 1];
+                if (g) at += g[2] ? g[2] * g[3] : Math.hypot(n[0] - q[0], n[1] - q[1]);
+            });
             c.uniform(ref, 'u_size', [w.w, w.h]);
-            c.uniform(ref, 'u_part', [A.w, A.h]);
-            c.uniform(ref, 'u_sheet', A.sheet);
+            c.uniform(ref, 'u_path', path, { type: 'vec3' });
+            c.uniform(ref, 'u_arc', [].concat.apply([], w.arcs), { type: 'vec4' });
+            c.uniform(ref, 'u_scale', w.scale);
+            c.uniform(ref, 'u_focus', w.focus);
+            c.uniform(ref, 'u_inner', [].concat.apply([], w.inner), { type: 'vec4' });
+            c.uniform(ref, 'u_panel', w.panel[0].concat(w.panel[1]));
+            c.uniform(ref, 'u_panelB', w.panel[2]);
+            c.uniform(ref, 'u_step', w.step);
+            c.uniform(ref, 'u_small', [w.small.gap, w.small.long, w.small.top, w.small.low]);
+            c.uniform(ref, 'u_marks', [this.setting('units') === 'us' ? 10 : 13, 7]);
             c.uniform(ref, 'u_bright', [this.nightOn ? NIGHT_DIM : 1]);
             const [redFrom, orange] = this._redMarks(this._mviewMax().rpm);
             c.uniform(ref, 'u_yellow', bigLine(w, orange));
             c.uniform(ref, 'u_red', bigLine(w, redFrom));
-            c.uniform(ref, 'u_top', smallEdge(w, 'top'));
-            c.uniform(ref, 'u_low', smallEdge(w, 'low'));
             c.uniform(ref, 'u_line', [w.line[0] - w.x, w.line[1] - w.x, w.line[2] - w.y]);
             c.uniform(ref, 'u_hole', this._hole(w));
             c.uniform(ref, 'u_feather', [isNum(w.holeFeather) ? w.holeFeather : 30]);

@@ -37,6 +37,19 @@ assert(hud.pixelBytes < 5 * 1048576);
 pass();
 assert.strictEqual(hud.drawGuard.stage(), 2); assert.deepStrictEqual(types(), ['badge', 'fill', 'mview', 'stripe', 'text']); assert.strictEqual(hud.mapLayout, false);
 
+// the car, Dec 27 2026: the cluster takes the theme off, BMW's shows, the renderer puts it back, over and over
+{
+    const ev = (s, holder, why) => hud.client.emit('target', 'panel', s, holder || '', why || '');
+    ev('shown'); ev('waiting', '', 'slot locked'); assert.strictEqual(hud.activeName, 'm330e', 'a door-open warning'); ev('acquiring'); ev('shown');
+    ev('waiting', '', 'taken: removed by the display'); assert.strictEqual(kept(), 0, 'not left to the renderer to put back'); assert.strictEqual(set.get('hudLayout'), 'm330e');
+    assert(/removed by the display/.test(hud.statusText()), hud.statusText());
+    skip += 91000; speed(0); hud._tick(); assert.strictEqual(hud.activeName, 'm330e'); ready(); ev('acquiring'); ev('shown');
+    ev('waiting', '', 'taken: removed by the display'); assert.strictEqual(set.get('hudLayout'), 'off'); assert.strictEqual(kept(), 0);
+    assert(/Switched off by itself/.test(hud.statusText()) && /removed by the display/.test(hud.statusText()), hud.statusText());
+    skip += 700000; speed(0); hud._tick(); assert.strictEqual(kept(), 0, 'and stays off');
+    set.set('hudLayout', 'm330e'); assert.strictEqual(hud.drawGuard.stage(), 2, 'that check again'); ready();
+}
+
 // not while driving
 speed(40); skip += 600; hud._tick(); assert.strictEqual(hud.activeName, 'off'); assert.strictEqual(kept(), 0); assert(/Stop the car/.test(hud.statusText()));
 speed(0); skip += 600; hud._tick(); assert.strictEqual(hud.activeName, 'm330e'); ready();

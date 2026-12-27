@@ -8,6 +8,7 @@
  *    the map. Only while the car stands still. What has passed is remembered for this REV of the drawing;
  *  - every time the theme comes up, the cluster's display going away within SETTLE_MS is taken as our doing: the theme is
  *    switched off, stays off through restarts, and the page says at which stage it happened. Only the driver turns it on again;
+ *  - the cluster taking only our picture off, its display still there: down for AGAIN_MS, twice within TWICE_MS is off;
  *  - later than that a loss is not held against the theme, but its layers are taken down all the same (the renderer would
  *    put them straight back) and go up guarded again AGAIN_MS later; a second one within TWICE_MS switches the theme off;
  *  - the phone's map, the first time it shows, has a minute of its own, also only while parked (mapOk);
@@ -19,17 +20,16 @@
 const fs = require('fs');
 const path = require('path');
 
-const REV = 2;                 // raise it when the drawing changes in a way that could weigh on the cluster: the stages run again
+const REV = 3;                 // raise it when the drawing changes in a way that could weigh on the cluster: the stages run again
 const STAGES = 3;
-const SETTLE_MS = 60000;       // on the display in all, short times away left out (the car's photo of Dec 27 2026: never past the first stage)
-const STEADY_MS = 5000;        // and this long since it last came back: a cluster that can't take it goes 1-3 s after
+const SETTLE_MS = 60000;
 const AGAIN_MS = 90000, TWICE_MS = 600000;
 
 class DrawGuard {
     constructor(dir, log, now) {
         this.file = path.join(dir || '.', 'draw_guard.json');
         this.log = log; this.now = now || Date.now;
-        this.shownAt = 0; this.lastAt = 0; this.heldMs = 0;
+        this.shownAt = 0; this.blinkAt = 0;
         let st = null;
         try { st = JSON.parse(fs.readFileSync(this.file, 'utf8')); } catch (e) { /* none yet, or damaged: from the first stage */ }
         const ok = st && typeof st === 'object' && st.rev === REV;
@@ -62,17 +62,14 @@ class DrawGuard {
     checking() { return this.passed < STAGES; }
 
     /** Layers go up now. False when that can't be written down first: then nothing may be drawn. */
-    begin() { this.drawing = this.stage(); this.shownAt = 0; this.heldMs = 0; return this._save(); }
+    begin() { this.drawing = this.stage(); this.shownAt = 0; return this._save(); }
 
     /** Every tick while something is up; shown: every layer is on the display; map: the phone's map with them. True once a stage has just passed. */
     tick(shown, map) {
         if (!this.drawing) return false;
-        const now = this.now();
-        if (!!map !== this.withMap) { this.shownAt = 0; this.heldMs = 0; this.withMap = !!map; }
-        if (!shown) { this.shownAt = 0; return false; }
-        if (!this.shownAt) { this.shownAt = this.lastAt = now; return false; }
-        this.heldMs += now - this.lastAt; this.lastAt = now;
-        if (this.heldMs < SETTLE_MS || now - this.shownAt < STEADY_MS) return false;
+        if (!shown || !!map !== this.withMap) { this.shownAt = 0; this.withMap = !!map; if (!shown) return false; }
+        if (!this.shownAt) { this.shownAt = this.now(); return false; }
+        if (this.now() - this.shownAt < SETTLE_MS) return false;
         const more = this.passed < this.drawing;
         this.passed = Math.max(this.passed, this.drawing);
         this.drawing = 0;
@@ -94,6 +91,19 @@ class DrawGuard {
         return true;
     }
 
+    /**
+     * The cluster took our picture off and shows BMW's again, its display still there; the renderer would put it back, over
+     * and over (a real 330e, Dec 27 2026). True, the second time within TWICE_MS: the theme must go off. False: down for AGAIN_MS.
+     */
+    blinked(why) {
+        const again = this.blinkAt && this.now() - this.blinkAt < TWICE_MS;
+        this.blinkAt = this.now();
+        if (again) { this._trip(this.drawing || this.stage(), why + ', twice'); return true; }
+        this.log.warn('draw guard: ' + why + '; layers down for a while');
+        this.down();
+        return false;
+    }
+
     /** Taken down on purpose (Off, the car switching off, the app closing). */
     down() { if (this.drawing) { this.drawing = 0; this.shownAt = 0; this._save(); } }
 
@@ -101,4 +111,4 @@ class DrawGuard {
     clear() { if (this.tripped) { this.tripped = null; this._save(); } }
 }
 
-module.exports = { DrawGuard, STAGES, SETTLE_MS, STEADY_MS, AGAIN_MS, TWICE_MS, REV };
+module.exports = { DrawGuard, STAGES, SETTLE_MS, AGAIN_MS, TWICE_MS, REV };

@@ -3,7 +3,7 @@ const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { DrawGuard, SETTLE_MS, STEADY_MS, TWICE_MS } = require('../shared/draw_guard');
+const { DrawGuard, SETTLE_MS, TWICE_MS } = require('../shared/draw_guard');
 const log = { info() {}, warn() {}, error() {} };
 const dir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'guard-'));
 let t = 1e6; const now = () => t, make = (d) => new DrawGuard(d, log, now);
@@ -13,11 +13,12 @@ const hold = (g) => { g.tick(true); t += SETTLE_MS; return g.tick(true); };
 let d = dir(), g = make(d);
 assert.strictEqual(g.stage(), 1); assert(g.checking());
 assert(g.begin()); assert.strictEqual(g.tick(false), false); g.tick(true); t += SETTLE_MS - 1; assert.strictEqual(g.tick(true), false);
-g.tick(false); t += SETTLE_MS; assert.strictEqual(g.tick(true), false, 'time away does not count');
-t += 1000; assert.strictEqual(g.tick(true), false, 'it must stay a while after coming back'); t += STEADY_MS; assert.strictEqual(g.tick(true), true);
-// a display that blinks every 20 s still gets through, after a minute in all; one that never stays does not
-{ const b = make(dir()); b.begin(); let n = 0, up = 0; while (n < 400) { n++; t += 500; const on = n % 40 !== 0; if (on) up++; if (b.tick(on)) break; } assert(n < 400 && up * 500 >= SETTLE_MS, 'n ' + n); }
-{ const b = make(dir()); b.begin(); for (let n = 1; n < 1000; n++) { t += 500; assert.strictEqual(b.tick(n % 8 !== 0), false); } assert(b.lost('x'), 'still watched'); }
+g.tick(false); t += SETTLE_MS; assert.strictEqual(g.tick(true), false, 'a layer away: the minute starts again');
+t += SETTLE_MS; assert.strictEqual(g.tick(true), true);
+// taken off by the cluster and put back, over and over (a real car, Dec 27 2026): the second time is off
+{ const e = dir(), b = make(e); b.begin(); assert.strictEqual(b.blinked('taken'), false); assert(!make(e).endedEarly); t += 90000; b.begin(); assert.strictEqual(b.blinked('taken'), true);
+  assert.deepStrictEqual(make(e).tripped, { stage: 1, why: 'taken, twice' }); }
+{ const b = make(dir()); b.begin(); b.blinked('x'); t += TWICE_MS + 1; b.begin(); assert.strictEqual(b.blinked('x'), false); }
 g = make(d); assert.strictEqual(g.stage(), 2, 'remembered'); g.begin(); assert(hold(g)); g.begin(); assert(hold(g));
 assert(!g.checking()); g.begin(); assert.strictEqual(hold(g), false, 'nothing new passes'); assert.strictEqual(g.stage(), 3);
 assert.strictEqual(g.lost('later'), false, 'long after: not held against the theme');

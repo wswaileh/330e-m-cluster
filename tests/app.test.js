@@ -8,7 +8,7 @@ const set = (k) => { const s = app.settings.find((x) => x.key === k); assert(s, 
 
 assert.strictEqual(app.id, 'm330e_cluster');
 assert.strictEqual(app.title, '330e M Cluster');
-assert.strictEqual(app.version, '0.2.1');
+assert.strictEqual(app.version, '0.3.0');
 assert.strictEqual(app.config.target, 'panel');
 assert.deepStrictEqual(set('hudLayout').options.map((o) => o[0]), ['off', 'm330e']);
 // nothing is drawn, and nothing starts with the car, until the driver says so; also on a car that saved the old defaults
