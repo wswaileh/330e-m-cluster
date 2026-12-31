@@ -40,9 +40,7 @@ mgu.run({
             title: ctx.spec.title, what: 'cluster',
             look: { name: 'Themes', style: 'hero', tags: { m330e: 'M + hybrid' } },
             tabs: ['look', 'map', 'alerts', 'settings'],
-            settings: ['units', 'tempUnits', 'pressureUnits', 'powerUnits', 'clock', 'timeZone', 'tankLitres', 'redline', 'shiftBefore', 'coldGuard', 'nightDim', 'cameraNotch', 'keepStrip', 'autoStart', 'holiday', 'demo'],
-            // the drive mode check's candidates this app's app.json listens to (issue #8; shared/hud.js modeDiagLines)
-            modeCheck: ['HMI', 'MDrive', 'Engine', 'Sport2'],
+            settings: ['units', 'tempUnits', 'pressureUnits', 'powerUnits', 'clock', 'timeZone', 'tankLitres', 'redline', 'shiftBefore', 'coldGuard', 'nightDim', 'cameraNotch', 'keepStrip', 'autoStart', 'holiday'],
         }).start();
     },
 });

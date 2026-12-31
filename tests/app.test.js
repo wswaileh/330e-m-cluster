@@ -8,7 +8,7 @@ const set = (k) => { const s = app.settings.find((x) => x.key === k); assert(s, 
 
 assert.strictEqual(app.id, 'm330e_cluster');
 assert.strictEqual(app.title, '330e M Cluster');
-assert.strictEqual(app.version, '0.3.0');
+assert.strictEqual(app.version, '0.3.1');
 assert.strictEqual(app.config.target, 'panel');
 assert.deepStrictEqual(set('hudLayout').options.map((o) => o[0]), ['off', 'm330e']);
 // nothing is drawn, and nothing starts with the car, until the driver says so; also on a car that saved the old defaults
@@ -35,8 +35,15 @@ assert.deepStrictEqual(fs.readdirSync(path.join(root, 'apps')), ['m330e_cluster'
 
 // every layout offered is there, with every font it names
 const hud = path.join(dir, 'hud');
-['m330e', 'grid', 'mapcal'].forEach((l) => {
+assert.deepStrictEqual(fs.readdirSync(path.join(hud, 'layouts')), ['m330e.json'], 'no calibration screens');
+['m330e'].forEach((l) => {
     const d = JSON.parse(fs.readFileSync(path.join(hud, 'layouts', l + '.json'), 'utf8'));
     d.widgets.forEach((w) => { if (w.font) assert(fs.existsSync(path.join(hud, 'fonts', w.font + '.json')), l + ' font ' + w.font); });
 });
+// the car's log keeps warnings and errors only
+{
+    const src = fs.readFileSync(path.join(root, 'kit/runtime/mgu.js'), 'utf8'), a = src.indexOf('const log = {};'), b = src.indexOf('\n});', a) + 4, got = [];
+    const make = (env) => new Function('sdkLog', 'SPEC', 'fileLog', 'process', src.slice(a, b) + 'return log;')({ error() { got.push('sdk'); }, warn() { got.push('sdk'); }, info() { got.push('sdk info'); }, debug() {} }, { id: 'x' }, (l) => got.push(l), { env });
+    const log = make({}); log.info('a'); log.debug('a'); assert.deepStrictEqual(got, []); log.warn('a'); log.error('a'); assert.deepStrictEqual(got, ['sdk', 'WARN', 'sdk', 'ERROR']);
+}
 console.log('app: ok');

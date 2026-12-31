@@ -1,0 +1,41 @@
+'use strict';
+/**
+ * glide.js - a needle's value between the car's samples. The car sends speed and revs about 10 to 20 times a second,
+ * unevenly, and the cluster is drawn 30 times, so a needle that follows each sample moves in fits. This one shows where the
+ * value was LATE_MS ago, on the straight line between the samples around that moment, its corners rounded over ROUND_MS.
+ * Plain Node 8.
+ */
+const LATE_MS = 100, ROUND_MS = 25;
+const isNum = (v) => typeof v === 'number' && isFinite(v);
+
+class Glide {
+    /** close: nearer than this to the reading it rests on it. */
+    constructor(close) { this.close = close; this.reset(); }
+    reset() { this.s = []; this.v = null; this.last = 0; }
+
+    /** The reading (null: none) that came at time `came`; what the needle shows at `now`, ms. */
+    at(raw, came, now) {
+        if (!isNum(raw)) { this.reset(); return null; }
+        if (!isNum(came) || came > now) came = now;
+        const s = this.s;
+        if (this.v === null || now < this.last || now - this.last > 1000) {     // the first, or after a pause: straight there
+            this.s = [[came, raw]]; this.last = now; this.v = raw;
+            return raw;
+        }
+        const end = s[s.length - 1];
+        if (came > end[0] || raw !== end[1]) {
+            if (came <= end[0]) came = now;
+            if (came - end[0] > LATE_MS) s.push([came - LATE_MS, end[1]]);       // it stood still until then
+            s.push([came, raw]);
+        }
+        const t = now - LATE_MS;
+        while (s.length > 1 && s[1][0] <= t) s.shift();
+        const a = s[0], b = s[1], to = b && t > a[0] ? a[1] + (b[1] - a[1]) * (t - a[0]) / (b[0] - a[0]) : a[1];
+        this.v += (to - this.v) * (1 - Math.exp(-(now - this.last) / ROUND_MS));
+        this.last = now;
+        if (s.length === 1 && Math.abs(raw - this.v) < this.close) this.v = raw;
+        return this.v;
+    }
+}
+
+module.exports = { Glide };

@@ -51,7 +51,7 @@ assert.strictEqual(hud.drawGuard.stage(), 2); assert.deepStrictEqual(types(), ['
 }
 
 // not while driving
-speed(40); skip += 600; hud._tick(); assert.strictEqual(hud.activeName, 'off'); assert.strictEqual(kept(), 0); assert(/Stop the car/.test(hud.statusText()));
+speed(40); skip += 600; hud._tick(); assert.strictEqual(hud.activeName, 'off'); assert.strictEqual(kept(), 0); assert(/Stop the car/.test(hud.statusText())); assert(/Stop the car/.test(hud.trouble()));
 speed(0); skip += 600; hud._tick(); assert.strictEqual(hud.activeName, 'm330e'); ready();
 
 // the cluster goes dark two seconds in
@@ -73,7 +73,7 @@ assert.strictEqual(set.get('hudLayout'), 'm330e'); assert.strictEqual(saved().tr
 
 // all three, then the map and driving
 hud._rebuild(); pass(); assert.strictEqual(hud.drawGuard.stage(), 3); assert.strictEqual(hud.mapLayout, true); pass();
-assert(!hud.drawGuard.checking()); speed(90); skip += 600; hud._tick(); assert.strictEqual(hud.activeName, 'm330e'); assert(!/[Cc]heck/.test(hud.statusText()));
+assert.strictEqual(hud.trouble(), '', 'all well: nothing to read on the Settings page'); assert(!hud.drawGuard.checking()); speed(90); skip += 600; hud._tick(); assert.strictEqual(hud.activeName, 'm330e'); assert(!/[Cc]heck/.test(hud.statusText()));
 // a renderer restart: nothing was on the display on the new connection yet
 hud.client.emit('target', 'panel', 'shown', '', ''); hud.targetWas = null; hud._rebuild(); ready(); hud.client.emit('target', 'panel', 'unavailable', '', '');
 assert.strictEqual(set.get('hudLayout'), 'm330e'); pass();

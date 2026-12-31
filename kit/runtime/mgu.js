@@ -70,15 +70,16 @@ function fileLog(level, msg) {
 const log = {};
 ['error', 'warn', 'info', 'debug'].forEach((lvl) => {
     log[lvl] = (...a) => {
+        if ((lvl === 'info' || lvl === 'debug') && !process.env.MGU_DEBUG) return;      // 330e: warnings and errors only
         const msg = a.map((x) => (x && x.stack) ? x.stack : (typeof x === 'object' ? JSON.stringify(x) : String(x))).join(' ');
         try { sdkLog[lvl](SPEC.id + ': ' + msg); } catch (e) {}
-        if (lvl !== 'debug' || process.env.MGU_DEBUG) fileLog(lvl.toUpperCase(), msg);
+        fileLog(lvl.toUpperCase(), msg);
     };
 });
 
 // crashes otherwise only reach DLT; keep the reason next to the app's log
 process.on('uncaughtException', (e) => { fileLog('FATAL', 'uncaught: ' + (e && e.stack || e)); process.exit(1); });
-process.on('exit', (code) => fileLog(code ? 'FATAL' : 'INFO', 'exit code ' + code + ' rss=' + Math.round(process.memoryUsage().rss / 1048576) + 'MB'));
+process.on('exit', (code) => (code || process.env.MGU_DEBUG) && fileLog(code ? 'FATAL' : 'INFO', 'exit code ' + code + ' rss=' + Math.round(process.memoryUsage().rss / 1048576) + 'MB'));
 
 /* ---------------- settings (persisted in data/settings.json) ---------------- */
 class Settings {

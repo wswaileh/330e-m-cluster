@@ -263,6 +263,7 @@ const sensors = require('./sensors');
 const { ClusterRender, DEFAULT_PATH } = require('./cluster_render_client.js');
 const Layouts = require('./layouts');
 const { HvPower } = require('./hv_power');
+const { Glide } = require('./glide');
 const { DrawGuard, STAGES, SETTLE_MS, AGAIN_MS } = require('./draw_guard');
 const { THEMES, M_STRIPE, LIGHTS, VERDICT, color } = require('./hud_themes');
 const ShiftScore = require('./shift_score');
@@ -308,7 +309,7 @@ const MAX_CONN = 4;              // connections a layout may ask for ("conn"): 3
 const MAP_SLOT = [416, 120, 1088, 480];
 const PIXEL_BYTES = 16 * 1024 * 1024;   // cluster-render's pixel memory for every app's images together (CompositorLimits.pixel_bytes)
 const SHEET_AREA_FRAC = 4;       // the first sheet size limit: 1/4 of the target area (see the header)
-const TICK_MS = 50;              // 20 Hz: shift bar and gauges
+const TICK_MS = 33;              // 30 Hz, what cluster-render writes at most (its conf's fps)
 const TEXT_MS = 200;             // text re-draws at most 5 times a second (what BMW's own readouts do)
 const TARGET_SIZES = { hud: [800, 480], panel: [1920, 720] };
 const MODE_KEY = { comfort: 'inComfort', sport: 'inSport', eco: 'inEco' };
@@ -609,7 +610,8 @@ class HudApp {
         this.pixelBytes = 0;             // what the layout's image layers and glyph atlases cost of cluster-render's pixel memory
         this.atlases = new Map();        // "<conn>:<font>" -> { ref, c, ci, cols, rows, cellW, cellH, chars, bytes }: R8 assets, kept across rebuilds
         this.targetState = null;         // { state, holder, reason } of our target
-        this.rpmF = null; this.rpmShown = null; this.speedF = null; this.lastTickT = 0;
+        this.rpmF = null; this.rpmShown = null; this.lastTickT = 0;
+        this.speedN = new Glide(0.05); this.rpmN = new Glide(3);     // the two big needles
         this.themeName = null;
         this.flash = false;
         this.problem = null;             // why nothing shows (a bad layout), for the status line
@@ -1465,6 +1467,13 @@ class HudApp {
         return ', ' + shown + ' of ' + this._layerCount(refs.length) + ' drawn' + (why ? ' (' + whyN + ' ' + why + ')' : '') + refused;
     }
 
+    /** The status line while something is off, waits or is being checked; '' while the theme simply shows. */
+    trouble() {
+        const fine = this.client.ready && this.activeName && this.activeName !== 'off' && !this.problem && !this.guardNote() && !this._drawnNote();
+        const off = this.client.ready && this.activeName === 'off' && this._chosenName() === 'off' && !this.drawGuard.tripped;
+        return fine || off ? '' : this.statusText();
+    }
+
     statusText() {
         if (!this.client.ready) {
             let there = false;
@@ -1522,6 +1531,7 @@ class HudApp {
     }
 
     _diag(name, v, drop) {
+        if (!this.config.modeCheck) return;
         try {
             // nothing to show while byMode is off; the busy candidates (drop: they notify with every boost or power
             // change) are looked at once a second at most, never on every notification
@@ -1948,7 +1958,7 @@ class HudApp {
      *  (the speed's light is blue then, else red); 1 while the hybrid battery is being charged; the drive mode's accent. */
     _mviewVals() {
         const us = this.setting('units') === 'us', max = this._mviewMax();
-        const now = this._raw('speed'), sp = isNum(now) && isNum(this.speedF) ? this.speedF : now, rpm = this._raw('rpm'), fuel = this._raw('fuel'), oil = this._raw('oil');
+        const now = this._raw('speed'), sp = isNum(now) && isNum(this.speedN.v) ? this.speedN.v : now, rpm = isNum(this.rpmN.v) ? this.rpmN.v : this._raw('rpm'), fuel = this._raw('fuel'), oil = this._raw('oil');
         const q = (v) => Math.round(Math.min(1, Math.max(0, v)) * 5000) / 5000;     // a step: a quarter px on the scale
         const kw = this._raw('hvKw'), off = isNum(rpm) && rpm < 300;
         const dial = (v, lo, hi) => (isNum(v) ? q((v - lo) / (hi - lo)) : -1);
@@ -2825,8 +2835,8 @@ class HudApp {
     _tick() {
         const now = Date.now(), fresh = this.car.data().speed;
         if (isNum(fresh)) this.speedSeen = fresh;
-        this._smoothSpeed(this.lastTickT ? Math.min(500, now - this.lastTickT) : 0);
         this._smoothRpm(now);
+        this._needles(now);
         this._cueTick(now);
         if (now - (this.bumpAt || 0) >= 1000) { this.bumpAt = now; smartTemps.bumpTick(this); }
         // the 0-60 timer only on the car's own data (the demo drive would set a best time)
@@ -2869,11 +2879,11 @@ class HudApp {
         return this.tripMs >= 60000 ? this.tripKm / (this.tripMs / 3600000) : null;
     }
 
-    /** The speed needle glides to each new value (80 ms, whatever the frame rate) and rests exactly on it; none, no needle. */
-    _smoothSpeed(dt) {
-        const raw = this._raw('speed');
-        if (!isNum(raw) || !isNum(this.speedF) || Math.abs(raw - this.speedF) < 0.05) this.speedF = isNum(raw) ? raw : null;
-        else this.speedF += (raw - this.speedF) * (1 - Math.exp(-dt / 80));
+    /** The two big needles, at an even pace between the car's samples (glide.js); no reading, no needle. */
+    _needles(now) {
+        const at = this.car.at, test = this._testRpm(now), demo = this.car.data().demo || isNum(test);
+        this.speedN.at(this._raw('speed'), demo ? now : at.speed, now);
+        this.rpmN.at(isNum(test) ? test : this.car.data().rpm, demo ? now : at.rpm, now);
     }
 
     /** BMW-like tach: a 120 ms filter, and a readout that moves in 50 rpm steps, only by 40 rpm or more. */

@@ -38,7 +38,7 @@ const ALL = ['hvSoc', 'range', 'hvKw', 'hvTemp'];
     assert.strictEqual(hud._mviewVals()[6], 1, 'electric: the speed glows blue');
 
     // the scales: 260 km/h and 7000 rpm are their ends
-    const still = () => { hud.speedF = null; hud.rpmF = null; };
+    const still = () => { hud.speedN.reset(); hud.rpmN.reset(); hud.rpmF = null; };
     speed(260); rpm(7000); still();
     assert.deepStrictEqual(hud._mviewVals().slice(0, 2), [1, 1]);
     assert.deepStrictEqual(hud._mviewTicks(), [13, 2, 7, 2], 'a number every 20 km/h, a mark every 10; a number every 1000 rpm');
@@ -56,11 +56,12 @@ const ALL = ['hvSoc', 'range', 'hvKw', 'hvTemp'];
     const drive = (v) => hu.feed('de.bmw.infotainment.drivingexcitement.FES', 'statusFESVehicleDynamicSwitchHMI', { actualValueModeDrivingExperience: v });
     [[17, 'HYBRID'], [18, 'HYBRID'], [20, 'ELECTRIC'], [22, 'BATTERY'], [15, 'SPORT'], [4, 'COMFORT']].forEach((m) => { drive(m[0]); assert.strictEqual(t('mode'), m[1], 'mode ' + m[0]); });
 
-    // the needle glides to a new speed the same way at any frame rate, and rests exactly on it
-    const glide = (steps, dt) => { hud.speedF = 0; for (let i = 0; i < steps; i++) hud._smoothSpeed(dt); return hud.speedF; };
-    clearInterval(hud.tickTimer); speed(100);
-    assert(Math.abs(glide(12, 10) - glide(3, 40)) < 0.001); assert(glide(3, 40) > 70 && glide(3, 40) < 85, 'quick, not a jump');
-    assert.strictEqual(glide(40, 50), 100);
+    // the needles glide to a new reading (glide.test.js has how), and rest exactly on it
+    clearInterval(hud.tickTimer); speed(0); rpm(1000); still(); let clock = Date.now(); hud._needles(clock);
+    speed(100); rpm(3000); hud._needles(clock += 33); hud._needles(clock += 33);
+    assert(hud._mviewVals()[0] < 100 / 260 && hud._mviewVals()[1] < 3 / 7, 'not a jump');
+    for (let i = 0; i < 20; i++) hud._needles(clock += 33);
+    assert.strictEqual(hud.speedN.v, 100); assert.strictEqual(hud.rpmN.v, 3000);
 
     // the drive mode's accent (silver, blue, red) and the green of a charging battery, only while it is charging
     const vals = () => hud._mviewVals().slice(7), kw = hud.hvPower.kw;

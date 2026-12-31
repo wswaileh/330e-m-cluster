@@ -650,7 +650,7 @@ class Page {
             else this.pickRow(cv, x, y, colW, s.label, k, null, h);
         });
         // what the engine says it is doing (layers, pixel memory, why nothing shows): for checking on the car
-        cv.text(this.hud.lastStatus || '', CX, bottom - 6, 15, C.label, { literal: true });
+        cv.text(this.hud.trouble(), CX, bottom - 6, 15, C.label, { literal: true });
         const dy = 84 + (keys.length - per) * pitch + 10;
         diag.forEach((t, i) => {
             if (dy + 20 * i > bottom - 24) return;

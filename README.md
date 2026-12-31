@@ -9,7 +9,7 @@ An M-style instrument cluster for a **2020 BMW 330e with iDrive 7**, installed t
 >
 > **Don't install 0.2.x either.** On Dec 27 2026, on the same car, 0.2.0 came up without the figures, then BMW's cluster came back, then the theme again, over and over. bimmer-lab's M view stays up on that car.
 >
-> **0.3.0 has not been in a car yet.** It draws the same dials the way M view does (no big picture, only shapes worked out on the cluster), with less loop work, fewer layers and less picture data than M view. It starts switched off, comes up in three checks while parked, and switches itself off for good if the cluster goes dark. It can still make the cluster restart: try it only while parked, and do the [parked check](docs/CAR-CHECK.md) first. If BMW's warnings don't show over it, don't drive with it. The pictures above are from a simulator on a Mac, with made-up values and a drawn map.
+> **0.3.0 runs on the 330e it was made for** (Dec 2026), the only car it has been in. 0.3.1 moves the needles more evenly and 30 times a second instead of 20; that has not been in a car yet. It draws the dials the way M view does (no big picture, only shapes worked out on the cluster), with less loop work, fewer layers and less picture data than M view. It starts switched off, comes up in three checks while parked, and switches itself off for good if the cluster goes dark. It can still make the cluster restart: try it only while parked, and do the [parked check](docs/CAR-CHECK.md) first. If BMW's warnings don't show over it, don't drive with it. The pictures above are from a simulator on a Mac, with made-up values and a drawn map.
 
 ## Install
 
