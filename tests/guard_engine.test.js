@@ -74,6 +74,8 @@ assert.strictEqual(set.get('hudLayout'), 'm330e'); assert.strictEqual(saved().tr
 // all three, then the map and driving
 hud._rebuild(); pass(); assert.strictEqual(hud.drawGuard.stage(), 3); assert.strictEqual(hud.mapLayout, true); pass();
 assert.strictEqual(hud.trouble(), '', 'all well: nothing to read on the Settings page'); assert(!hud.drawGuard.checking()); speed(90); skip += 600; hud._tick(); assert.strictEqual(hud.activeName, 'm330e'); assert(!/[Cc]heck/.test(hud.statusText()));
+// no more of them, and no more picture data, than bimmer-lab's M view, which stays up on that car
+{ const bytes = hud.sheets.reduce((n, q) => n + q.w * q.h * 4, 0); assert(hud._layerRefs().length <= 9 && bytes < 4000000, hud._layerRefs().length + ' layers, ' + bytes + ' bytes'); }
 // a renderer restart: nothing was on the display on the new connection yet
 hud.client.emit('target', 'panel', 'shown', '', ''); hud.targetWas = null; hud._rebuild(); ready(); hud.client.emit('target', 'panel', 'unavailable', '', '');
 assert.strictEqual(set.get('hudLayout'), 'm330e'); pass();

@@ -2,7 +2,7 @@
   "id": "m330e_cluster",
   "title": "330e M Cluster",
   "description": "An M-style instrument cluster for a BMW 330e: the phone map in the middle, hybrid battery, temperatures and the range",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "vendor": "custom",
   "loggingId": "OAC1",
   "autostart": true,

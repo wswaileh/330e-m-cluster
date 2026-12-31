@@ -17,7 +17,7 @@ assert.deepStrictEqual(visible.check(W, 'panel').filter((s) => !/^(mview|strip_c
 
 const hole = by('mview').hole, GEAR = [1380, 660, 1460, 720];
 W.filter((w) => ['text', 'icon', 'stripe'].indexOf(w.type) >= 0).forEach((w) => {
-    [visible.CAMERA, GEAR, visible.BELT, [hole[0], hole[1], hole[0] + hole[2], hole[1] + hole[3]]].forEach((b) => assert(!hit(w, b), w.id + ' on ' + b));
+    [visible.CAMERA, GEAR, visible.BELT, visible.BRAKE, [hole[0], hole[1], hole[0] + hole[2], hole[1] + hole[3]]].forEach((b) => assert(!hit(w, b), w.id + ' on ' + b));
 });
 W.filter((w) => w.type === 'fill').forEach((w) => assert(!hit(w, GEAR), w.id));
 
@@ -70,6 +70,22 @@ assert(!/evRange|fuelRange|totalRange|rangeNote|hvKw|hvTemp|kwOut|kwIn/.test(use
         assert(t >= Math.min(0, T) - 0.05 && t <= Math.max(0, T) + 0.05, w.id + ' beside its mark ' + t + ' ' + T);
     }));
 }
+// the small dials keep off the parking brake light (a car photo, Dec 31 2026), and 260 off the camera's trim
+{
+    const m = by('mview'), B = visible.BRAKE, len = (i) => (m.arcs[i][2] ? m.arcs[i][2] * m.arcs[i][3] : Math.hypot(m.path[i + 1][0] - m.path[i][0], m.path[i + 1][1] - m.path[i][1]));
+    const out = (s, d) => {
+        let i = 0; while (i < m.arcs.length - 1 && s > len(i)) s -= len(i++);
+        const g = m.arcs[i], a = m.path[i], b = m.path[i + 1];
+        if (!g[2]) { const k = len(i), x = (b[0] - a[0]) / k, y = (b[1] - a[1]) / k; return [a[0] + x * s + y * d, a[1] + y * s - x * d]; }
+        const t = Math.atan2(a[1] - g[1], a[0] - g[0]) + s / g[2]; return [g[0] + (g[2] + d) * Math.cos(t), g[1] + (g[2] + d) * Math.sin(t)];
+    };
+    [m.small.top, m.small.low].forEach((from) => { for (let s = from - 3; s <= from + m.small.long + 3; s += 2) [14, 42].forEach((d) => {
+        const p = out(s, d), x = 1920 - p[0]; assert(Math.hypot(Math.max(B[0] - x, 0, x - B[2]), Math.max(B[1] - p[1], 0, p[1] - B[3])) >= 18, 'a small dial by the brake light ' + p);
+    }); });
+    const w = by('spd_km13'); assert(w.x + w.w <= 742, '260 behind the camera');
+}
+// nothing where the driver camera's body hides it (y to about 146 in the middle, a 330e's photos of Dec 2026)
+W.filter((w) => ['text', 'stripe'].indexOf(w.type) >= 0).forEach((w) => assert(!hit(w, [770, 0, 1150, 146]), w.id + ' behind the camera'));
 // one icon family, numbers in the M-like face, words in the plain one
 assert(!W.some((w) => w.type === 'icon'), 'no hand-drawn icons');
 assert.deepStrictEqual(['dial_b_icon', 'dial_f_icon', 'dial_w_icon', 'dial_o_icon', 'range_icon'].map((i) => by(i).text), ['b', 'g', 't', 'o', 'r']);

@@ -17,10 +17,11 @@ ARCS = [(105, 44.5), (423, 13.1), (828, 12.3),      # the lower corner, the lowe
         (750, 16.1), (365, 27.3)]                   # the upper side, the shoulder
 TOP_X = 742
 # the four small dials: outside the line, their rim GAP px from it, LONG px along it, FROM px up and down from the flank
-GAP, LONG, FROM = 40, 150, 62
+# (far enough up to clear BMW's parking brake light, shared/visible.js BRAKE)
+GAP, LONG, FROM = 40, 150, 112
 TRACK, EDGE_R = 112, 80        # the track's depth (DEEP in the shader), its inner edge's roundness at the corners
 STEP = [850, 613, 742]         # the step up by the map: its inner end x, y and where it starts down to FOOT
-START_X, END_X = 430, 712      # 0 on the bottom line, the top mark on the last piece
+START_X, END_X = 430, 698      # 0 on the bottom line, the top mark on the last piece
 FOCUS = [816, 320]             # the needle, the lit track's end and its seams all point here, as BMW's do
 
 
@@ -88,7 +89,7 @@ def main():
     for old in ('dial', 'dialAng', 'dialTop'): m.pop(old, None)
     by = {w['id']: w for w in d['widgets']}
     for top, low in (('b', 'f'), ('o', 'w')):
-        for s, k in ((flank + FROM + LONG + 26, top), (flank - FROM - LONG - 24, low)):       # the icon past the arc's far end
+        for s, k in ((flank + FROM + LONG + 17, top), (flank - FROM - LONG - 24, low)):       # the icon past the arc's far end
             x, y, nx, ny = at(path, arcs, s)
             w = by['dial_%s_icon' % k]
             cx = x - nx * (GAP - 14)
@@ -110,7 +111,7 @@ def main():
             along = off * (rx * -ny + ry * nx) / (rx * nx + ry * ny)      # sideways, so it lies towards FOCUS
             along *= min(1, (1 - f) * 0.95)                               # straight under its mark at the top end
             cx, cy = x + nx * off - ny * along, y + ny * off + nx * along
-            cx = min(cx, 757 - math.ceil(hw + 1))                         # clear of the driver camera
+            cx = min(cx, 742 - math.ceil(hw + 1))                         # clear of the driver camera
             if name == 'rpm': cx = 1920 - cx
             w['w'], w['h'] = 2 * math.ceil(hw + 1), font['cellHeight']
             w['x'], w['y'] = round(cx - w['w'] / 2), round(cy - w['h'] / 2)

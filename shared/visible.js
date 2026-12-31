@@ -20,6 +20,8 @@ const HOOD = [
  * while a theme covers its gear letter in the bottom strip, and every theme leaves that letter uncovered (genlib GEAR_WIN). */
 /** BMW's seat-belt warning light is drawn over us here: [x0, y0, x1, y1]. */
 const BELT = [587, 663, 626, 700];
+/** And its parking brake light, measured from a photo of a 2020 330e (Dec 31 2026). */
+const BRAKE = [1834, 205, 1896, 262];
 /** The part of the 800x480 HUD target seen through the windshield: BMW's own height-adjust frame (car photo Nov 7,
  *  measured Nov 9 2026) spans x 117..681, y ~85..395. The Nov 5 grid photo's right edge (x 600) was the phone's angle. */
 const HUD_WINDOW = { x: 120, y: 100, w: 560, h: 280 };
@@ -100,4 +102,4 @@ function check(widgets, target) {
     return out;
 }
 
-module.exports = { HOOD, BELT, HUD_WINDOW, HUD_BMW, CAMERA, hoodY, check };
+module.exports = { HOOD, BELT, BRAKE, HUD_WINDOW, HUD_BMW, CAMERA, hoodY, check };
