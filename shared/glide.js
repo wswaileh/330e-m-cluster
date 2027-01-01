@@ -1,11 +1,13 @@
 'use strict';
 /**
- * glide.js - a needle's value between the car's samples. The car sends speed and revs about 10 to 20 times a second,
- * unevenly, and the cluster is drawn 30 times, so a needle that follows each sample moves in fits. This one shows where the
- * value was LATE_MS ago, on the straight line between the samples around that moment, its corners rounded over ROUND_MS.
+ * glide.js - a needle's value between the car's samples. The car has a new speed and new revs about 8 to 20 times a
+ * second, unevenly, and the cluster is drawn 30 times, so a needle that follows each sample moves in fits. This one shows
+ * where the value was LATE_MS ago, on the straight line between the changes around that moment, its corners rounded over
+ * ROUND_MS. The same value sent again is no news: taken as "stood still until now" it made the revs jump at each change
+ * (filmed on the 330e: new about every 117 ms). LATE_MS is longer than that, so the next change is there in time.
  * Plain Node 8.
  */
-const LATE_MS = 100, ROUND_MS = 25;
+const LATE_MS = 150, ROUND_MS = 25;
 const isNum = (v) => typeof v === 'number' && isFinite(v);
 
 class Glide {
@@ -23,7 +25,7 @@ class Glide {
             return raw;
         }
         const end = s[s.length - 1];
-        if (came > end[0] || raw !== end[1]) {
+        if (raw !== end[1]) {
             if (came <= end[0]) came = now;
             if (came - end[0] > LATE_MS) s.push([came - LATE_MS, end[1]]);       // it stood still until then
             s.push([came, raw]);
