@@ -40,7 +40,7 @@ mgu.run({
             title: ctx.spec.title, what: 'cluster',
             look: { name: 'Themes', style: 'hero', tags: { m330e: 'M + hybrid' } },
             tabs: ['look', 'map', 'alerts', 'settings'],
-            settings: ['units', 'tempUnits', 'pressureUnits', 'powerUnits', 'clock', 'timeZone', 'tankLitres', 'redline', 'shiftBefore', 'coldGuard', 'nightDim', 'cameraNotch', 'keepStrip', 'autoStart', 'holiday'],
+            settings: ['needles', 'units', 'tempUnits', 'pressureUnits', 'powerUnits', 'clock', 'timeZone', 'tankLitres', 'redline', 'shiftBefore', 'coldGuard', 'nightDim', 'cameraNotch', 'keepStrip', 'autoStart', 'holiday'],
         }).start();
     },
 });

@@ -8,7 +8,7 @@ const set = (k) => { const s = app.settings.find((x) => x.key === k); assert(s, 
 
 assert.strictEqual(app.id, 'm330e_cluster');
 assert.strictEqual(app.title, '330e M Cluster');
-assert.strictEqual(app.version, '0.3.3');
+assert.strictEqual(app.version, '0.3.4');
 assert.strictEqual(app.config.target, 'panel');
 assert.deepStrictEqual(set('hudLayout').options.map((o) => o[0]), ['off', 'm330e']);
 // nothing is drawn, and nothing starts with the car, until the driver says so; also on a car that saved the old defaults
@@ -26,6 +26,8 @@ assert(!app.settings.some((s) => s.key === 'rangeMeaning'), 'one range, the car\
 assert.strictEqual(set('timeZone').default, 10013);
 assert.strictEqual(set('clock').default, '24h');
 assert.strictEqual(set('demo').default, 'off');
+assert.strictEqual(set('needles').default, 'smooth'); assert.deepStrictEqual(set('needles').options.map((o) => o[0]), ['smooth', 'mview', 'quick']);
+assert(/settings: \[.*'needles'/.test(fs.readFileSync(path.join(dir, 'main.js'), 'utf8')), 'needle movement on the page');
 // the figures are plain white, day and night; the car dims its own display
 assert.strictEqual(set('nightDim').default, 'off'); assert(set('nightDim').reset >= 1);
 assert.deepStrictEqual(require('../shared/hud_themes').THEMES.m330e.fg, [255, 255, 255, 255]);

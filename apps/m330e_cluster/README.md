@@ -20,6 +20,7 @@ An M-style instrument cluster for a 2020 BMW 330e (iDrive 7), made from bimmer-l
 
 - **Time zone (clock):** Eastern Europe by default. Its summer-time dates can differ from yours by some days.
 - **Fuel tank size:** 40 L, as [auto-data.net](https://www.auto-data.net/en/bmw-3-series-sedan-g20-330e-292hp-plug-in-hybrid-steptronic-37654) lists for the 330e.
+- **Needle movement:** Smooth (the most even, about 0.18 s behind the engine), Like M view, or Quick response (the least delay, a little less even). Changes at once, while the cluster stays up.
 
 ## Needs
 

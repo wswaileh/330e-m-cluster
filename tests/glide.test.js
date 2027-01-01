@@ -34,4 +34,30 @@ for (const every of [10, 20, 39, 58, 117]) {
 const h = new Glide(0.05); let t = 0, v; h.at(0, t, t);
 for (let i = 0; i < 20; i++) { t += 33; v = h.at(100, 33, t); assert(v >= 0 && v <= 100); }
 assert.strictEqual(v, 100); assert.strictEqual(h.at(null, t, t), null); assert.strictEqual(h.at(50, t + 33, t + 33), 50); assert.strictEqual(h.at(10, t + 5000, t + 5000), 10);
+// the three ways the driver can pick (setting "needles"), revs climbing 600 rpm a second then held, sent as the car does
+{
+    const held = (t) => 1000 + 0.6 * Math.min(Math.floor(t / 117) * 117, 4095), ride = (how) => {
+        const r = new Glide(3), moved = []; let prev = null, lag = 0, n = 0, top = 0;
+        for (let t = 0; t < 6000; t += 33) {
+            const sent = Math.floor(t / 20) * 20, p = r.at(held(sent), sent, t, how);
+            if (t > 1000 && t < 4000) { moved.push(p - prev); lag += (1000 + 0.6 * t - p) / 0.6; n++; }
+            top = Math.max(top, p); prev = p;
+        }
+        const mean = moved.reduce((a, b) => a + b, 0) / moved.length;
+        return { uneven: Math.sqrt(moved.reduce((a, b) => a + (b - mean) * (b - mean), 0) / moved.length) / mean, lag: lag / n, past: top - held(6000), end: prev };
+    };
+    const smooth = ride('smooth'), mview = ride('mview'), quick = ride('quick'), all = JSON.stringify({ smooth, mview, quick });
+    assert.deepStrictEqual(ride(), smooth, 'smooth unless told');
+    assert(smooth.uneven < 0.15 && mview.uneven < 0.3 && quick.uneven < 0.3, all);
+    assert(quick.lag < 80 && quick.lag < smooth.lag - 80 && mview.lag < smooth.lag, all);
+    assert(smooth.past <= 0 && mview.past <= 0 && quick.past < 70, 'runs on at most one sample: ' + all);
+    [smooth, mview, quick].forEach((x) => assert.strictEqual(x.end, held(6000), 'rests on the reading: ' + all));
+    // never under 0 on the way to a standstill, and no jump when the way is changed while driving
+    const z = new Glide(0.05); let p = 20, low = 1;
+    for (let t = 0; t < 3000; t += 33) { const v = z.at(Math.max(0, 20 - Math.floor(t / 100) * 2), t, t, 'quick'); low = Math.min(low, v); p = v; }
+    assert(low >= 0 && p === 0, 'stops at 0: ' + low);
+    const w = new Glide(3); let last = null;
+    for (let t = 0, i = 0; t < 4000; t += 33, i++) { const v = w.at(held(t), t, t, ['smooth', 'quick', 'mview'][Math.floor(i / 20) % 3]); if (last !== null) assert(Math.abs(v - last) < 75, 'changed while driving: ' + (v - last)); last = v; }
+    console.log('needles: ' + all);
+}
 console.log('glide: ok ' + JSON.stringify({ before, after }));

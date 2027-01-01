@@ -667,7 +667,7 @@ class HudApp {
             if (['hudLayout', 'inComfort', 'inSport', 'inEco', 'inHybrid', 'inElectric', 'byMode'].indexOf(key) >= 0 && this.screen.yielded) this.screen.release();
             if (PLACE_KEYS.indexOf(key) >= 0) this._guard('place', () => this._place());
             else if (LIVE_KEYS.indexOf(key) >= 0) this.widgets.forEach((x) => { x.last = null; });
-            else if (key === 'autoStart') { /* read by main.js at the next start only */ }
+            else if (key === 'autoStart' || key === 'needles') { /* read by main.js at the next start only; by _needles() at the next draw */ }
             else if (key !== 'demo') this._rebuild(); else this._status();
         });
     }
@@ -2881,9 +2881,9 @@ class HudApp {
 
     /** The two big needles, at an even pace between the car's samples (glide.js); no reading, no needle. */
     _needles(now) {
-        const at = this.car.at, test = this._testRpm(now), demo = this.car.data().demo || isNum(test);
-        this.speedN.at(this._raw('speed'), demo ? now : at.speed, now);
-        this.rpmN.at(isNum(test) ? test : this.car.data().rpm, demo ? now : at.rpm, now);
+        const at = this.car.at, test = this._testRpm(now), demo = this.car.data().demo || isNum(test), how = this.setting('needles');
+        this.speedN.at(this._raw('speed'), demo ? now : at.speed, now, how);
+        this.rpmN.at(isNum(test) ? test : this.car.data().rpm, demo ? now : at.rpm, now, how);
     }
 
     /** BMW-like tach: a 120 ms filter, and a readout that moves in 50 rpm steps, only by 40 rpm or more. */

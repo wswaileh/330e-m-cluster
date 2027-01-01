@@ -62,6 +62,10 @@ const ALL = ['hvSoc', 'range', 'hvKw', 'hvTemp'];
     assert(hud._mviewVals()[0] < 100 / 260 && hud._mviewVals()[1] < 3 / 7, 'not a jump');
     for (let i = 0; i < 20; i++) hud._needles(clock += 33);
     assert.strictEqual(hud.speedN.v, 100); assert.strictEqual(hud.rpmN.v, 3000);
+    // how they move is the driver's pick, and changing it doesn't build the theme again
+    { const built = hud._rebuild, at = hud.rpmN.at; let n = 0, how = null; hud._rebuild = () => { n++; }; hud.rpmN.at = function (a, b, c, h) { how = h; return at.call(this, a, b, c, h); };
+        hud.ctx.settings.set('needles', 'quick'); hud._needles(clock += 33); assert.strictEqual(how, 'quick'); assert.strictEqual(n, 0, 'theme built again');
+        hud.ctx.settings.set('needles', 'smooth'); hud._needles(clock += 33); assert.strictEqual(how, 'smooth'); hud._rebuild = built; delete hud.rpmN.at; }
 
     // the drive mode's accent (silver, blue, red) and the green of a charging battery, only while it is charging
     const vals = () => hud._mviewVals().slice(7), kw = hud.hvPower.kw;
